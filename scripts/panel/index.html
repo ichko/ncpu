@@ -54,12 +54,11 @@ canvas#pCanvas{max-width:100%;image-rendering:pixelated;background:#fff;border-r
     <div class="controls">
       <select id="ckSel"></select>
       <select id="kindSel"><option value="long">100 instructions</option><option value="steps">3 instructions</option></select>
-      <button id="pPlay">Pause</button><button id="pPrev">&#9664;</button><button id="pNext">&#9654;</button>
-      <input type="range" id="pScrub" min="0" max="0" value="0">
-      <input type="range" id="pSpeed" min="0.1" max="20" step="0.1" value="1" style="max-width:100px"><span class="mute" id="pSpeedV">1x</span>
+      <button id="pPrev">&#9664; step</button><button id="pNext">step &#9654;</button>
+      <select id="pSpeed"><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option><option>4</option><option>8</option><option>16</option></select>
     </div>
     <div class="mute" id="pLabel"></div>
-    <canvas id="pCanvas" width="10" height="10"></canvas>
+    <video id="pVid" autoplay muted loop playsinline controls style="width:100%;image-rendering:pixelated;background:#fff;border-radius:6px"></video>
   </section>
 </main>
 <script>
@@ -123,31 +122,29 @@ async function loadRun(){
   if(bc&&bc.eval)bh+=`<br>1000 instructions: `+Object.entries(bc.eval.cases).map(([c,v])=>`${c} ${pct(v.curve['1000'])}`+(v.survivors?` (${v.survivors_all_zero}/${v.survivors} all-zero)`:'')).join(' · ');
   $('best').innerHTML=bh;
   const sel=$('ckSel'),cur=sel.value;
-  sel.innerHTML=DATA.renders.map(r=>`<option value="/runs/${r.run}/panel/${r.ckpt}">${r.ckpt==='nca_best'?'best':'step '+(r.step??'?')}${r.acc!=null?' · 4x4 '+pct(r.acc):''}${r.run!==RUN?' (earlier run)':''}</option>`).join('');
+  sel.innerHTML=DATA.renders.map(r=>`<option value="/runs/${r.run}/panel/${r.ckpt}" data-kinds="${r.kinds.join(',')}">${r.ckpt==='nca_best'?'best':'step '+(r.step??'?')}${r.acc!=null?' · 4x4 '+pct(r.acc):''}${r.run!==RUN?' (earlier run)':''}</option>`).join('');
   if(cur&&[...sel.options].some(o=>o.value===cur))sel.value=cur;
   if(!P.man&&sel.value)openSel();
 }
 
-const P={man:null,sheets:[],i:0,playing:true,timer:null,path:'',v:0};
-function openSel(){const v=$('ckSel').value;if(!v)return;openPath(`${v}/${$('kindSel').value}`).catch(()=>{$('pLabel').textContent='not rendered yet'})}
+const P={man:null};
+const V=$('pVid');
+function openSel(){const o=$('ckSel').selectedOptions[0];if(!o)return;const ks=o.dataset.kinds.split(',');
+  for(const op of $('kindSel').options)op.disabled=!ks.includes(op.value);
+  if(!ks.includes($('kindSel').value))$('kindSel').value=ks[0];
+  openPath(`${o.value}/${$('kindSel').value}`).catch(()=>{$('pLabel').textContent='not rendered yet'})}
 async function openPath(path){
-  const man=await J(path+'/manifest.json');P.man=man;P.path=path;P.i=0;P.v=Math.floor(Date.now()/600000);P.sheets=new Array(man.sheets);
-  const c=$('pCanvas');c.width=man.fw;c.height=man.fh;$('pScrub').max=man.frames-1;P.playing=true;$('pPlay').textContent='Pause';tick()}
-function sheet(s){if(!P.man||s>=P.man.sheets)return null;if(!P.sheets[s]){const im=new Image();im.src=`${P.path}/sheet_${s}.png?v=${P.v}`;P.sheets[s]=im}return P.sheets[s]}
-function draw(){const m=P.man;if(!m)return;const s=Math.floor(P.i/m.per_sheet),j=P.i%m.per_sheet,im=sheet(s);sheet(s+1);
-  if(!im.complete){im.onload=draw;return}
-  $('pCanvas').getContext('2d').drawImage(im,(j%m.cols)*m.fw,Math.floor(j/m.cols)*m.fh,m.fw,m.fh,0,0,m.fw,m.fh);
-  $('pScrub').value=P.i;$('pLabel').textContent=`${m.regs} reg x ${m.bits} bit, ${m.instrs}-instr programs · ${m.labels[P.i]}`}
-function tick(){clearTimeout(P.timer);draw();if(P.playing&&P.man){P.timer=setTimeout(()=>{P.i=(P.i+1)%P.man.frames;tick()},P.man.ms/ +$('pSpeed').value)}}
-function stop(){P.playing=false;$('pPlay').textContent='Play'}
-$('pPlay').onclick=()=>{P.playing=!P.playing;$('pPlay').textContent=P.playing?'Pause':'Play';tick()};
-$('pPrev').onclick=()=>{stop();P.i=Math.max(0,P.i-1);tick()};
-$('pNext').onclick=()=>{stop();P.i=Math.min(P.man.frames-1,P.i+1);tick()};
-$('pScrub').oninput=e=>{P.i=+e.target.value;draw()};
-$('pSpeed').oninput=e=>{$('pSpeedV').textContent=e.target.value+'x'};
+  const man=await J(path+'/manifest.json');P.man=man;
+  V.src=`${path}/${man.video}?v=${Math.floor(Date.now()/600000)}`;V.playbackRate=+$('pSpeed').value;V.play().catch(()=>{})}
+function frame(){return P.man?Math.min(P.man.frames-1,Math.floor(V.currentTime*P.man.fps+1e-3)):0}
+V.addEventListener('timeupdate',()=>{const m=P.man;if(m)$('pLabel').textContent=`${m.regs} reg x ${m.bits} bit, ${m.instrs}-instr programs · ${m.labels[frame()]}`});
+V.addEventListener('loadedmetadata',()=>{V.playbackRate=+$('pSpeed').value});
+function stepF(d){if(!P.man)return;V.pause();V.currentTime=Math.max(0,(frame()+d+0.5)/P.man.fps)}
+$('pPrev').onclick=()=>stepF(-1);$('pNext').onclick=()=>stepF(1);
+$('pSpeed').onchange=e=>{V.playbackRate=+e.target.value};
 $('ckSel').onchange=openSel;$('kindSel').onchange=openSel;
 $('runSel').onchange=e=>{RUN=e.target.value;P.man=null;loadRun()};
-async function refresh(){try{await loadRuns();await Promise.all([loadSys(),loadRun()])}catch(e){console.error(e)}}
+async function refresh(){try{await loadRuns();await loadRun();await loadSys()}catch(e){console.error(e)}}
 refresh();setInterval(refresh,30000);
 </script>
 </body>

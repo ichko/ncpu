@@ -129,7 +129,7 @@ def run_info(name):
         pdir = p / "panel" / name_
         ev = pdir / "eval.json"
         cks.append(dict(name=c.name, mtime=int(c.stat().st_mtime), size=c.stat().st_size,
-                        rendered=(pdir / "long" / "manifest.json").exists(),
+                        rendered=(pdir / "long" / "video.mp4").exists(),
                         eval=json.loads(ev.read_text()) if ev.exists() else None))
     jobs = []
     jd = p / "panel" / "jobs"
@@ -146,7 +146,7 @@ def run_info(name):
         q = parent_of(q)
     for q in off_chain:                                   # this run first, then its parents
         for d in sorted((q / "panel").glob("nca_*"), reverse=True) if (q / "panel").exists() else []:
-            kinds = [k for k in ("long", "steps") if (d / k / "manifest.json").exists()]
+            kinds = [k for k in ("long", "steps") if (d / k / "video.mp4").exists()]
             if kinds:
                 ev = d / "eval.json"
                 e = json.loads(ev.read_text()) if ev.exists() else {}
@@ -227,8 +227,8 @@ class H(SimpleHTTPRequestHandler):
         if u.path.startswith("/runs/"):
             p = (ROOT / u.path.lstrip("/")).resolve()
             if RUNS in p.parents and "/panel/" in str(p) and p.is_file():
-                ct = "image/png" if p.suffix == ".png" else "application/json"
-                return self.file(p, ct, cache=p.suffix == ".png")
+                ct = {".png": "image/png", ".mp4": "video/mp4"}.get(p.suffix, "application/json")
+                return self.file(p, ct, cache=p.suffix in (".png", ".mp4"))
         self.send_json({"error": "not found"}, 404)
 
     def do_POST(self):
@@ -257,13 +257,38 @@ class H(SimpleHTTPRequestHandler):
         self.send_json({"error": "not found"}, 404)
 
     def file(self, p, ct, cache=False):
-        b = p.read_bytes()
-        self.send_response(200)
+        """Serves a file; honours Range requests (phones stream video with them)."""
+        size = p.stat().st_size
+        start, end = 0, size - 1
+        rng = self.headers.get("Range")
+        if rng and rng.startswith("bytes="):
+            a, _, b = rng[6:].split(",")[0].partition("-")
+            if a:
+                start, end = int(a), int(b) if b else size - 1
+            else:
+                start = size - int(b)
+            end = min(end, size - 1)
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        else:
+            self.send_response(200)
         self.send_header("Content-Type", ct)
-        self.send_header("Content-Length", str(len(b)))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
         self.send_header("Cache-Control", "max-age=86400" if cache else "no-store")
         self.end_headers()
-        self.wfile.write(b)
+        with p.open("rb") as f:
+            f.seek(start)
+            left = end - start + 1
+            while left > 0:
+                chunk = f.read(min(1 << 20, left))
+                if not chunk:
+                    break
+                try:
+                    self.wfile.write(chunk)
+                except (BrokenPipeError, ConnectionResetError):
+                    return
+                left -= len(chunk)
 
 
 if __name__ == "__main__":

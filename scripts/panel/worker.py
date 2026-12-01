@@ -10,8 +10,8 @@ checkpoint without a render it writes runs/<run>/panel/<ckpt>/:
     steps/           one frame per NCA step for 3 instructions
     long/            one frame per NCA step for --long-cycles instructions (no frames skipped)
 
-Frames are stored as sprite sheets (sheet_<k>.png, --per-sheet frames each) plus
-manifest.json, so the page can pause, step and change speed. Each frame shows, per
+Frames are streamed into an H.264 video (video.mp4) plus manifest.json with a label per
+frame; the page plays it natively (pause, scrub, speed). Each frame shows, per
 program, the model (left) next to the true machine (right); a red border marks a program
 whose memory has gone wrong. Requests from the page (runs/panel_jobs/*.json) are
 rendered first.
@@ -23,6 +23,7 @@ import argparse
 import json
 import random
 import shutil
+import subprocess
 import sys
 import time
 import traceback
@@ -44,7 +45,6 @@ ap.add_argument("--eval-cycles", type=int, default=1000)
 ap.add_argument("--eval-batch", type=int, default=64)
 ap.add_argument("--eval-cases", default="4x4,8x4,4x6,2x4", help="registers x bits")
 ap.add_argument("--eval-instrs", type=int, default=8)
-ap.add_argument("--per-sheet", type=int, default=64)
 ap.add_argument("--scale", type=int, default=4)
 ap.add_argument("--device", default="cuda")
 opt = ap.parse_args()
@@ -113,45 +113,51 @@ def compose(COL, model, truth, bad, label):
 
 
 class Sheets:
-    """Writes frames into sprite sheets as they come (never all frames in RAM)."""
+    """Streams frames into an H.264 video (video.mp4, 25 fps = one frame per NCA step at 1x) as they
+    come, plus manifest.json with a label per frame. Written to <out>.tmp, swapped in when done,
+    so the page never sees a half-written render."""
 
-    def __init__(self, out):
-        self.final = out                                   # written to <out>.tmp, swapped in when done,
-        out = out.with_name(out.name + ".tmp")             # so the page never sees a half-written render
+    def __init__(self, out, fps=25):
+        self.final = out
+        out = out.with_name(out.name + ".tmp")
         if out.exists():
             shutil.rmtree(out)
-        self.out, self.cur, self.n, self.sheets, self.labels = out, [], 0, 0, []
         out.mkdir(parents=True)
+        self.out, self.fps, self.n, self.labels, self.proc, self.pending = out, fps, 0, [], None, None
 
-    def add(self, frame, label):
-        self.cur.append(frame)
+    def _open(self, frame):
+        self.fw, self.fh = frame.size
+        self.W, self.H = self.fw + self.fw % 2, self.fh + self.fh % 2
+        self.proc = subprocess.Popen(
+            ["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
+             "-s", f"{self.W}x{self.H}", "-r", str(self.fps), "-i", "-", "-c:v", "libx264",
+             "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+             str(self.out / "video.mp4")], stdin=subprocess.PIPE)
+
+    def _write(self, frame):
+        if self.proc is None:
+            self._open(frame)
+        im = Image.new("RGB", (self.W, self.H), (255, 255, 255))
+        im.paste(frame, (0, 0))
+        self.proc.stdin.write(im.tobytes())
+
+    def add(self, frame, label):                          # one frame behind, so the last can be replaced
+        if self.pending is not None:
+            self._write(self.pending)
+        self.pending = frame
         self.labels.append(label)
         self.n += 1
-        if len(self.cur) == opt.per_sheet:
-            self.flush()
 
     def replace_last(self, frame):
-        if self.cur:
-            self.cur[-1] = frame
-
-    def flush(self):
-        if not self.cur:
-            return
-        self.fw, self.fh = self.cur[0].size
-        cols = 8
-        rows = (len(self.cur) + cols - 1) // cols
-        sheet = Image.new("RGB", (cols * self.fw, rows * self.fh), (255, 255, 255))
-        for j, f in enumerate(self.cur):
-            sheet.paste(f, ((j % cols) * self.fw, (j // cols) * self.fh))
-        sheet.save(self.out / f"sheet_{self.sheets}.png", optimize=True)
-        self.sheets += 1
-        self.cur = []
+        self.pending = frame
 
     def close(self, meta):
-        self.flush()
+        if self.pending is not None:
+            self._write(self.pending)
+        self.proc.stdin.close()
+        self.proc.wait()
         (self.out / "manifest.json").write_text(json.dumps(dict(
-            meta, frames=self.n, fw=self.fw, fh=self.fh, cols=8, per_sheet=opt.per_sheet,
-            sheets=self.sheets, labels=self.labels)))
+            meta, frames=self.n, fw=self.W, fh=self.H, fps=self.fps, video="video.mp4", labels=self.labels)))
         if self.final.exists():
             shutil.rmtree(self.final)
         self.out.rename(self.final)
@@ -189,7 +195,7 @@ def render(T, nca, K, out, kind, cycles, nr, wb, n, show=4, seed=0, every=True):
                 fail[i] = c
         bad = np.array([f is not None for f in fail])
         sh.replace_last(compose(COL, x[:, :4].cpu().numpy(), truth, bad, sh.labels[-1]))
-    sh.close(dict(kind=kind, regs=nr, bits=wb, instrs=n, cycles=cycles, fail=fail, every=every, ms=40 if every else 80))
+    sh.close(dict(kind=kind, regs=nr, bits=wb, instrs=n, cycles=cycles, fail=fail, every=every))
 
 
 @torch.no_grad()
