@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Training panel server (CPU only, stdlib): serves index.html and a small JSON API.
+
+    GET  /api/runs                      tape runs, newest first
+    GET  /api/run?name=R                config, eval metrics, downsampled train log, checkpoints
+    GET  /api/system                    RAM, swap, CPU, GPU, and the training process
+    GET  /api/notes                     the change log
+    POST /api/notes   {text}            add a note
+    POST /api/render  {run, ckpt, kind, cycles, regs, bits, instrs}   queue a render for the worker
+    GET  /runs/...                      panel files (sprite sheets, manifests) under runs/<run>/panel
+
+    uv run python scripts/panel/server.py --host 192.168.0.143 --port 8770
+"""
+
+import argparse
+import json
+import subprocess
+import time
+import uuid
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+import psutil
+
+ROOT = Path(__file__).resolve().parents[2]
+RUNS = ROOT / "runs"
+HERE = Path(__file__).resolve().parent
+NOTES = RUNS / "panel_notes.jsonl"
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--host", default="192.168.0.143")
+ap.add_argument("--port", type=int, default=8770)
+opt = ap.parse_args()
+
+
+def read_jsonl(p, every=1, keys=None):
+    out = []
+    if not p.exists():
+        return out
+    with p.open() as f:
+        for i, line in enumerate(f):
+            if i % every:
+                continue
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            out.append({k: r.get(k) for k in keys} if keys else r)
+    return out
+
+
+def runs():
+    rs = sorted((p for p in RUNS.glob("TAPE_*") if (p / "metrics.jsonl").exists()),
+                key=lambda p: p.stat().st_mtime, reverse=True)
+    out = []
+    for p in rs[:40]:
+        m = read_jsonl(p / "metrics.jsonl")
+        out.append(dict(name=p.name, mtime=int(p.stat().st_mtime), evals=len(m),
+                        step=m[-1]["step"] if m else 0, live=time.time() - p.stat().st_mtime < 600))
+    return out
+
+
+def run_info(name):
+    p = RUNS / name
+    if not p.is_dir() or "/" in name:
+        return None
+    tl = p / "train.jsonl"
+    n = sum(1 for _ in tl.open()) if tl.exists() else 0
+    keys = ["step", "loss", "load", "mem", "tape", "grad_norm", "n", "nr", "wb", "nc", "batch_ok", "pool", "mean_depth"]
+    train = read_jsonl(tl, every=max(1, n // 1500), keys=keys)
+    cks = []
+    for c in sorted(p.glob("nca_*.pt")):
+        name_ = c.stem
+        pdir = p / "panel" / name_
+        ev = pdir / "eval.json"
+        cks.append(dict(name=c.name, mtime=int(c.stat().st_mtime), size=c.stat().st_size,
+                        rendered=(pdir / "done.json").exists(),
+                        eval=json.loads(ev.read_text()) if ev.exists() else None))
+    jobs = []
+    jd = p / "panel" / "jobs"
+    if jd.exists():
+        for j in sorted(jd.iterdir(), key=lambda q: q.stat().st_mtime, reverse=True):
+            for kind in j.iterdir():
+                if (kind / "manifest.json").exists():
+                    jobs.append(dict(id=j.name, kind=kind.name, path=f"/runs/{name}/panel/jobs/{j.name}/{kind.name}"))
+    pending = [json.loads(q.read_text()) for q in (RUNS / "panel_jobs").glob("*.json")] if (RUNS / "panel_jobs").exists() else []
+    return dict(name=name, config=json.loads((p / "config.json").read_text()),
+                metrics=read_jsonl(p / "metrics.jsonl"), train=train, ckpts=cks, jobs=jobs,
+                pending=[j for j in pending if j.get("run") == name])
+
+
+def gpu():
+    try:
+        q = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,memory.total,utilization.gpu,temperature.gpu,power.draw",
+                            "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=5).stdout
+        u, t, util, temp, pw = [float(v) for v in q.strip().split(",")]
+        return dict(mem_used=u, mem_total=t, util=util, temp=temp, power=pw)
+    except Exception:
+        return None
+
+
+def system():
+    vm, sw = psutil.virtual_memory(), psutil.swap_memory()
+    procs = []
+    for pr in psutil.process_iter(["pid", "cmdline", "memory_info", "create_time"]):
+        cl = " ".join(pr.info["cmdline"] or [])
+        if ("train_tape.py" in cl or "panel/worker.py" in cl) and "uv run" not in cl and "python" in cl.split()[0]:
+            procs.append(dict(pid=pr.info["pid"], what="train" if "train_tape" in cl else "worker",
+                              rss_gb=round(pr.info["memory_info"].rss / 2 ** 30, 2),
+                              up_h=round((time.time() - pr.info["create_time"]) / 3600, 2)))
+    return dict(ram_used_gb=round((vm.total - vm.available) / 2 ** 30, 1), ram_total_gb=round(vm.total / 2 ** 30, 1),
+                ram_avail_gb=round(vm.available / 2 ** 30, 1), swap_used_gb=round(sw.used / 2 ** 30, 1),
+                cpu=psutil.cpu_percent(), gpu=gpu(), procs=procs, t=int(time.time()))
+
+
+class H(SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def send_json(self, obj, code=200):
+        b = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(b)
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        q = parse_qs(u.query)
+        if u.path in ("/", "/index.html"):
+            return self.file(HERE / "index.html", "text/html")
+        if u.path == "/api/runs":
+            return self.send_json(runs())
+        if u.path == "/api/run":
+            r = run_info(q.get("name", [""])[0])
+            return self.send_json(r) if r else self.send_json({"error": "no run"}, 404)
+        if u.path == "/api/system":
+            return self.send_json(system())
+        if u.path == "/api/notes":
+            return self.send_json(read_jsonl(NOTES))
+        if u.path.startswith("/runs/"):
+            p = (ROOT / u.path.lstrip("/")).resolve()
+            if RUNS in p.parents and "/panel/" in str(p) and p.is_file():
+                ct = "image/png" if p.suffix == ".png" else "application/json"
+                return self.file(p, ct, cache=p.suffix == ".png")
+        self.send_json({"error": "not found"}, 404)
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        if u.path == "/api/notes":
+            rec = dict(t=int(time.time()), text=str(body.get("text", ""))[:2000])
+            with NOTES.open("a") as f:
+                f.write(json.dumps(rec) + "\n")
+            return self.send_json(rec)
+        if u.path == "/api/render":
+            run, ck = str(body.get("run", "")), str(body.get("ckpt", ""))
+            if "/" in run or "/" in ck or not (RUNS / run / ck).exists():
+                return self.send_json({"error": "bad run/ckpt"}, 400)
+            job = dict(run=run, ckpt=ck, kind="long" if body.get("kind") == "long" else "steps",
+                       cycles=max(1, min(int(body.get("cycles", 200)), 2000)),
+                       regs=max(2, min(int(body.get("regs", 4)), 16)),
+                       bits=max(2, min(int(body.get("bits", 4)), 8)),
+                       instrs=max(2, min(int(body.get("instrs", 8)), 64)),
+                       show=max(1, min(int(body.get("show", 4)), 8)), t=int(time.time()))
+            (RUNS / "panel_jobs").mkdir(exist_ok=True)
+            jid = time.strftime("%Y%m%d_%H%M%S_") + uuid.uuid4().hex[:4]
+            (RUNS / "panel_jobs" / f"{jid}.json").write_text(json.dumps(job))
+            return self.send_json(dict(job, id=jid))
+        self.send_json({"error": "not found"}, 404)
+
+    def file(self, p, ct, cache=False):
+        b = p.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", ct)
+        self.send_header("Content-Length", str(len(b)))
+        self.send_header("Cache-Control", "max-age=86400" if cache else "no-store")
+        self.end_headers()
+        self.wfile.write(b)
+
+
+if __name__ == "__main__":
+    print(f"panel on http://{opt.host}:{opt.port}", flush=True)
+    ThreadingHTTPServer((opt.host, opt.port), H).serve_forever()

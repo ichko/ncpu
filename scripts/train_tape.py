@@ -65,7 +65,10 @@ ap.add_argument("--seed", type=int, default=0)
 ap.add_argument("--tag", default="tape")
 # screen
 ap.add_argument("--regs", default="4,4", help="registers: min,max (drawn per step)")
-ap.add_argument("--word-bits", type=int, default=4)
+ap.add_argument("--word-bits", type=int, default=4, help="bits per register (evaluation, and training without --bits)")
+ap.add_argument("--bits", default="", help="lo,hi: bits per register drawn per batch (default: --word-bits)")
+ap.add_argument("--ref-area", type=int, default=0,
+                help="pictures larger than this many px get a proportionally smaller batch (GPU memory)")
 ap.add_argument("--radius", type=int, default=2)
 ap.add_argument("--pitch", type=int, default=6)
 ap.add_argument("--seamless", type=int, default=0,
@@ -220,23 +223,30 @@ assert min(N_RANGE) >= 2, "a 1-instruction program never moves"
 _lay = {}
 
 
-def lay(nr):
-    """The v12 register layout for ``nr`` registers (its width is the picture's)."""
-    if nr not in _lay:
-        L = TileLayoutV8(n_regs=nr, word_bits=args.word_bits, r=args.radius, pitch=args.pitch)
+def lay(nr, wb=None):
+    """The v12 register layout for ``nr`` registers of ``wb`` bits (its width is the picture's)."""
+    wb = wb or args.word_bits
+    if (nr, wb) not in _lay:
+        L = TileLayoutV8(n_regs=nr, word_bits=wb, r=args.radius, pitch=args.pitch)
         if args.seamless:                             # the row wraps with the register pitch, like the tape
             L.col_x = [args.pitch // 2 + c * args.pitch for c in range(nr)]
             L.grid_x = [L.col_x]
             L.W = nr * args.pitch
             L._yx = np.ogrid[: L.H, : L.W]
-        _lay[nr] = L
-    return _lay[nr]
+        _lay[(nr, wb)] = L
+    return _lay[(nr, wb)]
 
 
 C = args.channels
-L0 = lay(R_RANGE[0])                                  # rows do not depend on the register count
-BIT_TOP = L0.row_y[0] - L0.r                          # first bit row inside the v12 block
-BIT_ROWS = L0.row_y[-1] + L0.r + 1 - BIT_TOP          # bit squares and the gaps between them
+BITS_RANGE = tuple(int(v) for v in args.bits.split(",")) if args.bits else (args.word_bits,) * 2
+
+
+def bit_rows(wb):
+    """(first bit row inside the v12 block, rows of bit squares and the gaps between them);
+    they do not depend on the register count."""
+    L0 = lay(R_RANGE[0], wb)
+    top = L0.row_y[0] - L0.r
+    return top, L0.row_y[-1] + L0.r + 1 - top
 
 
 class Geom:
@@ -258,12 +268,13 @@ class Geom:
     kept at one place: near the bottom.
     """
 
-    def __init__(self, n, A):
-        self.n, self.A, self.N = n, A, n - 1
+    def __init__(self, n, A, wb):
+        self.n, self.A, self.N, self.wb = n, A, n - 1, wb
+        self.bit_top, bit_n = bit_rows(wb)
         self.M0 = A * P + args.gap
-        self.M1 = self.M0 + BIT_ROWS
+        self.M1 = self.M0 + bit_n
         self.H = self.M1 + (self.N - A) * P
-        self.off = self.M0 - BIT_TOP                  # where row 0 of the v12 block would sit
+        self.off = self.M0 - self.bit_top                  # where row 0 of the v12 block would sit
         self.head = (A - 1) % self.N                  # A = 0: the head is the last slot, via the wrap
 
     def slot_row(self, i):
@@ -273,10 +284,11 @@ class Geom:
 _geoms = {}
 
 
-def geom(n, A):
-    if (n, A) not in _geoms:
-        _geoms[(n, A)] = Geom(n, A)
-    return _geoms[(n, A)]
+def geom(n, A, wb=None):
+    wb = wb or args.word_bits
+    if (n, A, wb) not in _geoms:
+        _geoms[(n, A, wb)] = Geom(n, A, wb)
+    return _geoms[(n, A, wb)]
 
 
 # ── machine state, on the CPU ───────────────────────────────────────────────
@@ -314,7 +326,7 @@ def ncc_run(n, nr, rng):
     return dict(g=g, nr=nr, tape=tape, ring=ring, inmem=j, regs=tuple(regs))
 
 
-def fresh_run(n, nr, rng, warm=False, kind=None):
+def fresh_run(n, nr, rng, warm=False, kind=None, wb=None):
     """A random VALID boundary state: any instruction j loaded (and executed), the
     rest in program order behind it with j + 1 on the head, any register values.
     Memory is at the bottom; which band is where is what varies.
@@ -324,16 +336,16 @@ def fresh_run(n, nr, rng, warm=False, kind=None):
             r = ncc_run(n, nr, rng)
             if r is not None:
                 return r
-    g = geom(n, n - 1 - min(args.below, n - 1))
+    g = geom(n, n - 1 - min(args.below, n - 1), wb)
     tape = [sample_instr(rng, nr) for _ in range(n)]
     j = rng.randrange(n)
     ring = {(j + m) % n: (g.head - (m - 1)) % g.N for m in range(1, n)}
-    regs = [rng.randint(0, (1 << args.word_bits) - 1) for _ in range(nr)]
+    regs = [rng.randint(0, (1 << g.wb) - 1) for _ in range(nr)]
     if warm:                                      # the registers k instructions after random ones
         k = rng.randint(0, args.warm_cycles)
         for m in range(k - 1, -1, -1):            # ... ending with instruction j itself
             op, a, b, d = tape[(j - m) % n]
-            regs[d] = apply_op(op, regs[a], regs[b], regs[d], args.word_bits)
+            regs[d] = apply_op(op, regs[a], regs[b], regs[d], g.wb)
     return dict(g=g, nr=nr, tape=tape, ring=ring, inmem=j, regs=tuple(regs))
 
 
@@ -357,7 +369,7 @@ def execute(run):
         return run
     op, a, b, d = run["tape"][run["inmem"]]
     regs = list(run["regs"])
-    regs[d] = apply_op(op, regs[a], regs[b], regs[d], args.word_bits)
+    regs[d] = apply_op(op, regs[a], regs[b], regs[d], run["g"].wb)
     return dict(run, regs=tuple(regs))
 
 
@@ -370,9 +382,9 @@ def cols(ins):
 
 def memory(run):
     g = run["g"]
-    L = lay(run["nr"])
+    L = lay(run["nr"], g.wb)
     out = np.zeros((g.H, L.W), np.float32)
-    out[g.M0:g.M1] = L.data_screen(run["regs"])[BIT_TOP:BIT_TOP + BIT_ROWS]
+    out[g.M0:g.M1] = L.data_screen(run["regs"])[g.bit_top:g.bit_top + g.M1 - g.M0]
     return out
 
 
@@ -422,21 +434,22 @@ def decode(runs, ch0):
     """(B, H, W) -> (B, regs, bits) in {0, 1}: sign of each bit square's mean."""
     idx = []
     for run in runs:
-        g, L = run["g"], lay(run["nr"])
-        key = (g.n, g.A, run["nr"])
+        g = run["g"]
+        L = lay(run["nr"], g.wb)
+        key = (g.n, g.A, run["nr"], g.wb)
         if key not in _dec:
             _dec[key] = [[(g.off + L.row_y[b] + dy) * L.W + L.col_x[c] + dx
                           for dy in range(-L.r, L.r + 1) for dx in range(-L.r, L.r + 1)]
-                         for c in range(run["nr"]) for b in range(args.word_bits)]
+                         for c in range(run["nr"]) for b in range(g.wb)]
         idx.append(_dec[key])
     idx = torch.tensor(idx, device=DEV)                           # (B, regs*bits, 25)
     flat = ch0.flatten(1)
     m = torch.gather(flat, 1, idx.flatten(1)).view(idx.shape).mean(-1)
-    return (m > 0).long().view(len(runs), -1, args.word_bits)
+    return (m > 0).long().view(len(runs), -1, runs[0]["g"].wb)
 
 
 def want_bits(runs):
-    return torch.tensor([[[(v >> (args.word_bits - 1 - b)) & 1 for b in range(args.word_bits)]
+    return torch.tensor([[[(v >> (r["g"].wb - 1 - b)) & 1 for b in range(r["g"].wb)]
                           for v in r["regs"]] for r in runs], device=DEV)
 
 
@@ -466,7 +479,8 @@ def pool_push(key, x_end, runs, depth, ok, adv=None):
         k += 1
     cap = args.pool_size
     if args.pool_gb and len(xs):
-        keys = (len(INSTRS_SET) or N_RANGE[1] - N_RANGE[0] + 1) * (len(REGS_SET) or R_RANGE[1] - R_RANGE[0] + 1)
+        keys = ((len(INSTRS_SET) or N_RANGE[1] - N_RANGE[0] + 1) * (len(REGS_SET) or R_RANGE[1] - R_RANGE[0] + 1)
+                * (BITS_RANGE[1] - BITS_RANGE[0] + 1))
         cap = max(8, min(cap, int(args.pool_gb * 2 ** 30 / keys / xs[0].nbytes)))
     if len(p) > cap:
         if args.pool_evict == "shallow":
@@ -505,8 +519,11 @@ def noise_std(x, std):
     return torch.rand(x.shape[0], 1, 1, 1, device=x.device) * std
 
 
-def batch_for(n, nr=0, exact=False):
+def batch_for(n, nr=0, exact=False, wb=None):
     bs = args.batch_size
+    if args.ref_area and nr:
+        area = geom(n, n - 1 - min(args.below, n - 1), wb).H * lay(nr, wb).W
+        bs = bs * min(1.0, args.ref_area / area)
     ref = args.batch_ref_instrs
     if ref and n > ref:
         bs = bs * (3 * ref + 21) / (3 * n + 21)                    # H ~ 3n + 21
@@ -553,7 +570,9 @@ if args.init_from:
     own = nca.state_dict()
     for k, v in sd.items():                       # more channels than the checkpoint: the new ones go
         if k in own and own[k].shape != v.shape:  # last, their weights start at zero (old dynamics kept)
-            w = torch.zeros_like(own[k]) if "rule" in k else own[k].clone()
+            # new hidden units: random input weights (else they never get a gradient),
+            # zero output weights, so the old dynamics are unchanged at step 0
+            w = own[k].clone() if ("rule" not in k or "rule.0." in k) else torch.zeros_like(own[k])
             w[tuple(slice(0, n) for n in v.shape)] = v
             sd[k] = w
             print("widened", k, tuple(v.shape), "->", tuple(w.shape))
@@ -729,11 +748,11 @@ deep_log = {"n": 0, "kept": 0, "depth": 0.0}
 def deep_advance(rng):
     """Run one pool batch on for many cycles without gradients; put back the
     memory-correct survivors, so the pool reaches states far deeper than a rollout."""
-    keys = [k for k, p in _pool.items() if len(p) >= batch_for(*k)]
+    keys = [k for k, p in _pool.items() if len(p) >= batch_for(k[0], k[1], wb=k[2])]
     if not keys:
         return
     key = keys[rng.randrange(len(keys))]
-    x, runs, depth = pool_draw(key, batch_for(*key), rng)
+    x, runs, depth = pool_draw(key, batch_for(key[0], key[1], wb=key[2]), rng)
     d = rng.randint(*DEEP)
     alive = torch.ones(len(runs), dtype=torch.bool, device=DEV)
     for _ in range(d):
@@ -788,19 +807,21 @@ for step in bar:
     while True:
         n = draw_n(rng)
         nr = rng.choice(REGS_SET) if REGS_SET else rng.randint(*R_RANGE)
-        if not args.max_area or geom(n, n - 1 - min(args.below, n - 1)).H * lay(nr).W <= args.max_area:
+        wb = rng.randint(*BITS_RANGE)
+        if not args.max_area or geom(n, n - 1 - min(args.below, n - 1), wb).H * lay(nr, wb).W <= args.max_area:
             break
-    bs = batch_for(n, nr)
+    bs = batch_for(n, nr, wb=wb)
     nc = args.cycles
     if CYC_RANGE:                                     # same graph size as --cycles: fewer samples
-        budget = batch_for(n, nr, exact=True) * args.cycles   # (sample x cycle) units
+        budget = batch_for(n, nr, exact=True, wb=wb) * args.cycles   # (sample x cycle) units
         nc = min(rng.randint(*CYC_RANGE), max(1, int(budget)))  # big pictures: fewer cycles
         bs = max(1, round(budget / nc))
-    drawn = pool_draw((n, nr), bs, rng) if rng.random() < args.pool_frac else None
+    drawn = pool_draw((n, nr, wb), bs, rng) if rng.random() < args.pool_frac else None
     if drawn:
         x, runs, depth = drawn
     else:
-        runs = [fresh_run(n, nr, rng, bool(args.warm_regs) and rng.random() < args.warm_regs) for _ in range(bs)]
+        runs = [fresh_run(n, nr, rng, bool(args.warm_regs) and rng.random() < args.warm_regs, wb=wb)
+                for _ in range(bs)]
         x, depth = start_state(runs), [0] * bs
 
     if args.repair:
@@ -813,14 +834,14 @@ for step in bar:
     opt.step()
     if ema is not None:
         ema_update()
-    pushed = pool_push((n, nr), x_end, done, depth, keep, adv=nc)
+    pushed = pool_push((n, nr, wb), x_end, done, depth, keep, adv=nc)
     if args.deep_every and step % args.deep_every == 0:
         deep_advance(rng)
 
     if step % args.log_every == 0:
         tlog.write(json.dumps({
             "step": step, "loss": round(loss, 6), "load": round(ll, 6), "mem": round(ml, 6),
-            "tape": round(tl, 6), "grad_norm": round(gn, 4), "n": n, "nr": nr, "nc": nc, "from_pool": bool(drawn),
+            "tape": round(tl, 6), "grad_norm": round(gn, 4), "n": n, "nr": nr, "wb": wb, "nc": nc, "bs": bs, "from_pool": bool(drawn),
             "mean_depth": round(float(np.mean(depth)), 2), "deep_kept": deep_log["kept"], "batch_ok": round(float(np.mean(ok)), 3),
             "pool": sum(len(p) for p in _pool.values()), "pushed": pushed, **ops}) + "\n")
         if step % (args.log_every * 20) == 0:
