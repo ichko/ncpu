@@ -129,7 +129,7 @@ def run_info(name):
         pdir = p / "panel" / name_
         ev = pdir / "eval.json"
         cks.append(dict(name=c.name, mtime=int(c.stat().st_mtime), size=c.stat().st_size,
-                        rendered=(pdir / "long" / "video.mp4").exists(),
+                        rendered=(pdir / "long" / "manifest.json").exists(),
                         eval=json.loads(ev.read_text()) if ev.exists() else None))
     jobs = []
     jd = p / "panel" / "jobs"
@@ -146,7 +146,7 @@ def run_info(name):
         q = parent_of(q)
     for q in off_chain:                                   # this run first, then its parents
         for d in sorted((q / "panel").glob("nca_*"), reverse=True) if (q / "panel").exists() else []:
-            kinds = [k for k in ("long", "steps") if (d / k / "video.mp4").exists()]
+            kinds = [k for k in ("long", "steps") if (d / k / "manifest.json").exists()]
             if kinds:
                 ev = d / "eval.json"
                 e = json.loads(ev.read_text()) if ev.exists() else {}
