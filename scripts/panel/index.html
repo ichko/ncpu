@@ -58,7 +58,7 @@ canvas#pCanvas{max-width:100%;image-rendering:pixelated;background:#fff;border-r
     <div class="controls">
       <button id="pPlay" style="width:5em">Pause</button><button id="pPrev">&#9664;</button><button id="pNext">&#9654;</button>
       <label class="mute" style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="pOnly">only after each instruction</label>
-      <span class="mute">speed</span><input type="range" id="pSpeed" min="0" max="8" step="1" value="3" style="width:120px;flex:none"><span class="mute" id="pSpeedV" style="width:3.5em">1x</span>
+      <span class="mute">speed</span><input type="range" id="pSpeed" min="0" max="5" step="1" value="3" style="width:120px;flex:none"><span class="mute" id="pSpeedV" style="width:3.5em">1x</span>
     </div>
     <input type="range" id="pScrub" min="0" max="0" value="0" style="width:100%;display:block;margin:4px 0">
     <div class="mute" id="pLabel" style="height:1.5em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums"></div>
@@ -157,7 +157,7 @@ $('pPrev').onclick=()=>{stop();P.i=Math.max(0,P.i-1);tick()};
 $('pNext').onclick=()=>{stop();P.i=Math.min(P.idx.length-1,P.i+1);tick()};
 $('pOnly').onchange=()=>{const f=P.idx[P.i];setIdx();P.i=Math.max(0,P.idx.findIndex(x=>x>=f));tick()};
 $('pScrub').oninput=e=>{P.i=+e.target.value;draw()};
-const SPEEDS=[0.1,0.25,0.5,1,2,4,8,16,32];
+const SPEEDS=[0.25,0.5,0.75,1,2,4];
 $('pSpeed').oninput=e=>{$('pSpeedV').textContent=SPEEDS[+e.target.value]+'x'};
 $('ckSel').onchange=()=>{P.auto=false;openSel()};$('kindSel').onchange=()=>{P.auto=false;openSel()};
 $('runSel').onchange=e=>{RUN=e.target.value;P.man=null;loadRun()};
