@@ -42,7 +42,7 @@ JOBS = RUNS / "panel_jobs"
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--poll", type=int, default=60)
-ap.add_argument("--runs", type=int, default=2, help="newest runs to watch")
+ap.add_argument("--runs", type=int, default=1, help="newest runs to watch")
 ap.add_argument("--long-cycles", type=int, default=100)
 ap.add_argument("--eval-cycles", type=int, default=1000)
 ap.add_argument("--eval-batch", type=int, default=64)
