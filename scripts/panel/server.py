@@ -73,6 +73,46 @@ def runs():
     return out
 
 
+def parent_of(p):
+    """The run this one was warm-started from (its --init-from lies in another run's folder)."""
+    try:
+        src = json.loads((p / "config.json").read_text()).get("init_from") or ""
+    except Exception:
+        return None
+    parts = Path(src).parts
+    if len(parts) >= 2 and parts[0] == "runs" and parts[1] != p.name and (RUNS / parts[1]).is_dir():
+        par = RUNS / parts[1]
+        try:                                              # only runs of the current trainer (they log --bits)
+            if "bits" in json.loads((par / "config.json").read_text()):
+                return par
+        except Exception:
+            pass
+    return None
+    return None
+
+
+def lineage(p, depth=0):
+    """train rows, eval rows and checkpoint evals of this run with its ancestors before it,
+    steps continued across restarts (a run starts at the last eval step of its parent)."""
+    train, metrics, evals, offset = [], [], [], 0
+    par = parent_of(p) if depth < 4 else None
+    if par:
+        train, metrics, evals, _ = lineage(par, depth + 1)
+        offset = max([r["step"] for r in metrics] + [0])
+    tl = p / "train.jsonl"
+    n = sum(1 for _ in tl.open()) if tl.exists() else 0
+    keys = ["step", "t", "loss", "load", "mem", "tape", "grad_norm", "n", "nr", "wb", "nc", "batch_ok", "pool", "mean_depth"]
+    own_t = [dict(r, step=r["step"] + offset, run=p.name) for r in read_jsonl(tl, every=max(1, n // 1500), keys=keys)]
+    own_m = [dict(r, step=r["step"] + offset, run=p.name) for r in read_jsonl(p / "metrics.jsonl")]
+    own_e = []
+    for ev in sorted((p / "panel").glob("nca_0*/eval.json")) if (p / "panel").exists() else []:
+        e = json.loads(ev.read_text())
+        own_e.append(dict(e, step=e["step"] + offset, run=p.name))
+    cut = own_m[0]["step"] if own_m else offset + 1
+    return ([r for r in train if r["step"] < cut] + own_t, [r for r in metrics if r["step"] < cut] + own_m,
+            [e for e in evals if e["step"] < cut] + own_e, offset)
+
+
 def run_info(name):
     p = RUNS / name
     if not p.is_dir() or "/" in name:
@@ -99,8 +139,21 @@ def run_info(name):
                 if (kind / "manifest.json").exists():
                     jobs.append(dict(id=j.name, kind=kind.name, path=f"/runs/{name}/panel/jobs/{j.name}/{kind.name}"))
     pending = [json.loads(q.read_text()) for q in (RUNS / "panel_jobs").glob("*.json")] if (RUNS / "panel_jobs").exists() else []
-    return dict(name=name, config=json.loads((p / "config.json").read_text()),
-                metrics=read_jsonl(p / "metrics.jsonl"), train=train, ckpts=cks, jobs=jobs,
+    train, metrics, evals, offset = lineage(p)
+    renders, q, off_chain = [], p, []
+    while q is not None and len(off_chain) < 5:
+        off_chain.append(q)
+        q = parent_of(q)
+    for q in off_chain:                                   # this run first, then its parents
+        for d in sorted((q / "panel").glob("nca_*"), reverse=True) if (q / "panel").exists() else []:
+            kinds = [k for k in ("long", "steps") if (d / k / "manifest.json").exists()]
+            if kinds:
+                ev = d / "eval.json"
+                e = json.loads(ev.read_text()) if ev.exists() else {}
+                renders.append(dict(run=q.name, ckpt=d.name, kinds=kinds, step=e.get("step"),
+                                    acc=(e.get("cases", {}).get("4x4", {}).get("curve", {}).get("1000"))))
+    return dict(name=name, config=json.loads((p / "config.json").read_text()), offset=offset,
+                metrics=metrics, train=train, evals=evals, ckpts=cks, jobs=jobs, renders=renders,
                 pending=[j for j in pending if j.get("run") == name])
 
 

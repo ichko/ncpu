@@ -116,10 +116,12 @@ class Sheets:
     """Writes frames into sprite sheets as they come (never all frames in RAM)."""
 
     def __init__(self, out):
+        self.final = out                                   # written to <out>.tmp, swapped in when done,
+        out = out.with_name(out.name + ".tmp")             # so the page never sees a half-written render
+        if out.exists():
+            shutil.rmtree(out)
         self.out, self.cur, self.n, self.sheets, self.labels = out, [], 0, 0, []
-        out.mkdir(parents=True, exist_ok=True)
-        for old in out.glob("sheet_*.png"):
-            old.unlink()
+        out.mkdir(parents=True)
 
     def add(self, frame, label):
         self.cur.append(frame)
@@ -150,6 +152,9 @@ class Sheets:
         (self.out / "manifest.json").write_text(json.dumps(dict(
             meta, frames=self.n, fw=self.fw, fh=self.fh, cols=8, per_sheet=opt.per_sheet,
             sheets=self.sheets, labels=self.labels)))
+        if self.final.exists():
+            shutil.rmtree(self.final)
+        self.out.rename(self.final)
 
 
 @torch.no_grad()
@@ -234,10 +239,10 @@ def process(run, ck, job=None):
         return
     base = run / "panel" / ck.replace(".pt", "")
     base.mkdir(parents=True, exist_ok=True)
+    render(T, nca, K, base / "steps", "steps", 3, a.eval_regs, a.word_bits, a.eval_instrs)     # quick, first
     t0 = time.time()
     ev = long_eval(T, nca, K)
     (base / "eval.json").write_text(json.dumps(dict(step=step, cases=ev, seconds=round(time.time() - t0))))
-    render(T, nca, K, base / "steps", "steps", 3, a.eval_regs, a.word_bits, a.eval_instrs)
     render(T, nca, K, base / "long", "long", opt.long_cycles, a.eval_regs, a.word_bits, a.eval_instrs)
     (base / "done.json").write_text(json.dumps(dict(mtime=stamp(run, ck), step=step)))
     prune(run)
@@ -256,7 +261,7 @@ def prune(run):
 
 
 def todo():
-    runs = sorted((p for p in RUNS.glob("TAPE_*") if (p / "metrics.jsonl").exists()),
+    runs = sorted((p for p in RUNS.glob("TAPE_*") if (p / "config.json").exists()),
                   key=lambda p: p.stat().st_mtime, reverse=True)[:opt.runs]
     for run in runs:
         for ck in reversed(ckpts(run)):                     # newest first

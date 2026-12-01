@@ -109,9 +109,10 @@ async function loadRun(){
   const S=(f)=>smooth(tr.map(f),k).map((y,i)=>({x:tr[i].step,y}));
   chart('cLoss',{type:'line',data:{datasets:[line('total',S(r=>r.loss),PAL[0]),line('register bits',S(r=>r.mem),PAL[1]),line('instruction pixels',S(r=>(r.load||0)+(r.tape||0)),PAL[2])]},options:opts(true)});
   const M=DATA.metrics; const hz=M.length?Object.keys(M[0]).filter(k=>/^prog\d+$/.test(k)).map(k=>+k.slice(4)).sort((a,b)=>a-b):[];
+  {const last=(DATA.train.at(-1)||{}).step;if(last!=null)$('liveTag').textContent=$('liveTag').textContent.replace(/step \d+/,'step '+last)}
   $('evalCard').style.display=M.length>1?'':'none';
   chart('cEval',{type:'line',data:{datasets:hz.map((h,i)=>line(h+' instr',M.map(r=>({x:r.step,y:r['prog'+h]})),PAL[i%PAL.length],{pointRadius:2}))},options:opts(false,1)});
-  const cks=DATA.ckpts.filter(c=>c.eval&&/nca_\d+/.test(c.name));
+  const cks=DATA.evals.map(e=>({eval:e}));
   const cases=cks.length?Object.keys(cks[0].eval.cases):[];
   $('longCard').style.display=cks.length>1?'':'none';
   chart('cLong',{type:'line',data:{datasets:cases.map((c,i)=>line(c,cks.map(k=>({x:k.eval.step,y:k.eval.cases[c].curve['1000']??0})),PAL[i],{pointRadius:3}))},options:opts(false,1)});
@@ -121,19 +122,14 @@ async function loadRun(){
   let bh=bm?`step <b>${bm.step}</b>${bm.t&&T0?` (${hm(bm.t-T0)} in)`:''}: ${pct(bm['prog'+longest])} of 8-instruction programs (4 reg x 4 bit) still correct after ${longest} instructions.`:'no validation yet';
   if(bc&&bc.eval)bh+=`<br>1000 instructions: `+Object.entries(bc.eval.cases).map(([c,v])=>`${c} ${pct(v.curve['1000'])}`+(v.survivors?` (${v.survivors_all_zero}/${v.survivors} all-zero)`:'')).join(' · ');
   $('best').innerHTML=bh;
-  const ren=DATA.ckpts.filter(c=>c.rendered).map(c=>c.name.replace('.pt',''));
-  const order=ren.filter(n=>n==='nca_best').concat(ren.filter(n=>n!=='nca_best').reverse());
-  const lab=n=>{const c=DATA.ckpts.find(c=>c.name===n+'.pt');const e=c&&c.eval;const st=e?'step '+e.step:n;
-    const v=e&&e.cases['4x4']?` · 4x4 ${pct(e.cases['4x4'].curve['1000'])}`:'';return (n==='nca_best'?'best · ':'')+st+v};
   const sel=$('ckSel'),cur=sel.value;
-  sel.innerHTML=order.map(n=>`<option value="${n}">${lab(n)}</option>`).join('')+DATA.jobs.map(j=>`<option value="job:${j.path}">custom ${j.id.slice(9,15)}</option>`).join('');
+  sel.innerHTML=DATA.renders.map(r=>`<option value="/runs/${r.run}/panel/${r.ckpt}">${r.ckpt==='nca_best'?'best':'step '+(r.step??'?')}${r.acc!=null?' · 4x4 '+pct(r.acc):''}${r.run!==RUN?' (earlier run)':''}</option>`).join('');
   if(cur&&[...sel.options].some(o=>o.value===cur))sel.value=cur;
   if(!P.man&&sel.value)openSel();
 }
 
 const P={man:null,sheets:[],i:0,playing:true,timer:null,path:'',v:0};
-function openSel(){const v=$('ckSel').value;if(!v)return;
-  openPath(v.startsWith('job:')?v.slice(4):`/runs/${RUN}/panel/${v}/${$('kindSel').value}`)}
+function openSel(){const v=$('ckSel').value;if(!v)return;openPath(`${v}/${$('kindSel').value}`).catch(()=>{$('pLabel').textContent='not rendered yet'})}
 async function openPath(path){
   const man=await J(path+'/manifest.json');P.man=man;P.path=path;P.i=0;P.v=Math.floor(Date.now()/600000);P.sheets=new Array(man.sheets);
   const c=$('pCanvas');c.width=man.fw;c.height=man.fh;$('pScrub').max=man.frames-1;P.playing=true;$('pPlay').textContent='Pause';tick()}
