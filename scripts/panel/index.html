@@ -13,6 +13,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-app
 header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line)}
 header .in{max-width:1200px;margin:0 auto;padding:8px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 header h1{font-size:15px;margin:0;margin-right:auto}
+select{max-width:100%;text-overflow:ellipsis}
 select,button,input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
 button{cursor:pointer}
 main{max-width:1200px;margin:0 auto;padding:12px 16px;display:grid;gap:12px}
@@ -31,6 +32,12 @@ canvas#pCanvas{max-width:100%;image-rendering:pixelated;background:#fff;border-r
 .controls{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
 .controls input[type=range]{flex:1;min-width:120px}
 .mute{color:var(--mute);font-size:12px}
+/* plain sliders: the handle sits exactly at the track ends (no browser padding) */
+input[type=range]{-webkit-appearance:none;appearance:none;height:22px;padding:0;margin:0;background:transparent;border:0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--acc);margin-top:-6px;border:0}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--acc);border:0}
 .best{border-color:var(--ok)}#best{font-size:14px;color:var(--ink)}
 </style>
 </head>
