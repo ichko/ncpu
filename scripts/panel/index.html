@@ -126,7 +126,8 @@ async function loadRun(){
   if(bc&&bc.eval)bh+=`<br>1000 instructions: `+Object.entries(bc.eval.cases).map(([c,v])=>`${c} ${pct(v.curve['1000'])}`+(v.survivors?` (${v.survivors_all_zero}/${v.survivors} all-zero)`:'')).join(' · ');
   $('best').innerHTML=bh;
   const sel=$('ckSel'),cur=sel.value;
-  sel.innerHTML=DATA.renders.map(r=>`<option value="/runs/${r.run}/panel/${r.ckpt}" data-kinds="${r.kinds.join(',')}">${r.ckpt==='nca_best'?'best':'step '+(r.step??'?')}${r.acc!=null?' · 4x4 '+pct(r.acc):''}${r.run!==RUN?' (earlier run)':''}</option>`).join('');
+  const ago=t=>{const m=Math.round((Date.now()/1000-t)/60);return m<60?m+' min ago':Math.floor(m/60)+'h '+(m%60)+'m ago'};
+  sel.innerHTML=DATA.renders.map(r=>`<option value="/runs/${r.run}/panel/${r.ckpt}" data-kinds="${r.kinds.join(',')}">${r.ckpt==='nca_best'?'best (step '+(r.step??'?')+')':'step '+(r.step??'?')} · ${ago(r.saved)}${r.acc!=null?' · 4x4 '+pct(r.acc):''}${r.run!==RUN?' (earlier run)':''}</option>`).join('');
   if(cur&&[...sel.options].some(o=>o.value===cur))sel.value=cur;
   // until the user picks something, show the newest 100-instruction rollout (of the best model if there is one)
   if(P.auto!==false){const opts=[...sel.options];const o=opts.find(o=>o.dataset.kinds.split(',').includes('long'))||opts[0];

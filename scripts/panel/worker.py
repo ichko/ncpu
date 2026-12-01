@@ -61,7 +61,7 @@ def load(run_dir, ckpt):
     argv = sys.argv
     sys.argv = ["train_tape.py"] + [a for k, v in cfg.items() if v is not None and v != ""
                                     for a in (f"--{k.replace('_', '-')}", str(v))]
-    sys.argv += ["--device", opt.device, "--ncc-frac", "0"]
+    sys.argv += ["--device", opt.device, "--ncc-frac", "0", "--live-frac", "0.9"]   # tests: 90% live, scored apart
     T = {"__file__": str(ROOT / "scripts/train_tape.py"), "__name__": "panel"}
     try:
         exec(compile(src, "train_tape.py", "exec"), T)
@@ -200,23 +200,28 @@ def long_eval(T, nca, K):
     for case in opt.eval_cases.split(","):
         nr, wb = (int(v) for v in case.split("x"))
         rng = random.Random(7)
-        runs = [T["fresh_run"](opt.eval_instrs, nr, rng, kind="random", wb=wb) for _ in range(opt.eval_batch)]
+        runs = [T["fresh_run"](opt.eval_instrs, nr, rng, kind="random", wb=wb, horizon=opt.eval_cycles)
+                for _ in range(opt.eval_batch)]
+        dead = torch.tensor([bool(r.get("dead")) for r in runs], device=opt.device)
         x = T["start_state"](runs)
         alive = torch.ones(len(runs), dtype=torch.bool, device=opt.device)
-        curve = {}
+        curve, dcurve = {}, {}
         for c in range(1, opt.eval_cycles + 1):
             runs, _, _, _ = T["cycle_targets"](runs)
             x = nca(x, K)[:, -1]
             alive &= (T["decode"](runs, x[:, 0]) == T["want_bits"](runs)).flatten(1).all(1)
-            if c in marks or c == opt.eval_cycles:
-                curve[c] = round(float(alive.float().mean()), 4)
+            if c in marks or c == opt.eval_cycles:          # live programs only; dead ones separately
+                lv = alive[~dead] if dead.any() else alive
+                curve[c] = round(float(lv.float().mean()), 4) if len(lv) else 0.0
+                if dead.any():
+                    dcurve[c] = round(float(alive[dead].float().mean()), 4)
             if not alive.any():
                 for m in marks:
                     curve.setdefault(m, 0.0)
                 break
         zeros = [all(v == 0 for v in r["regs"]) for r in runs]
         surv = alive.tolist()
-        res[case] = dict(curve=curve, survivors=int(sum(surv)),
+        res[case] = dict(curve=curve, dead_curve=dcurve, n_dead=int(dead.sum()), survivors=int(sum(surv)),
                          survivors_all_zero=int(sum(z and s for z, s in zip(zeros, surv))))
     return res
 

@@ -67,6 +67,11 @@ ap.add_argument("--tag", default="tape")
 ap.add_argument("--regs", default="4,4", help="registers: min,max (drawn per step)")
 ap.add_argument("--word-bits", type=int, default=4, help="bits per register (evaluation, and training without --bits)")
 ap.add_argument("--bits", default="", help="lo,hi: bits per register drawn per batch (default: --word-bits)")
+ap.add_argument("--live-frac", type=float, default=0.0,
+                help="share of random programs whose memory is still changing after --live-horizon instructions on
+                     the reference machine (the rest are dead: all-zero or frozen); 0 = no filter. The pool keeps
+                     dead states at most at 1 - this share")
+ap.add_argument("--live-horizon", type=int, default=64, help="instructions simulated to call a training program live")
 ap.add_argument("--ref-area", type=int, default=0,
                 help="pictures larger than this many px get a proportionally smaller batch (GPU memory)")
 ap.add_argument("--radius", type=int, default=2)
@@ -326,7 +331,19 @@ def ncc_run(n, nr, rng):
     return dict(g=g, nr=nr, tape=tape, ring=ring, inmem=j, regs=tuple(regs))
 
 
-def fresh_run(n, nr, rng, warm=False, kind=None, wb=None):
+def is_dead(tape, j, regs, wb, horizon):
+    """Reference run from the state where instruction j has executed: dead if memory ends all-zero
+    or did not change over the last full pass of the program."""
+    n, regs = len(tape), list(regs)
+    hist = []
+    for m in range(horizon):
+        op, a, b, d = tape[(j + 1 + m) % n]
+        regs[d] = apply_op(op, regs[a], regs[b], regs[d], wb)
+        hist.append(tuple(regs))
+    return all(v == 0 for v in regs) or len(set(hist[-n:])) == 1
+
+
+def fresh_run(n, nr, rng, warm=False, kind=None, wb=None, horizon=None):
     """A random VALID boundary state: any instruction j loaded (and executed), the
     rest in program order behind it with j + 1 on the head, any register values.
     Memory is at the bottom; which band is where is what varies.
@@ -337,16 +354,24 @@ def fresh_run(n, nr, rng, warm=False, kind=None, wb=None):
             if r is not None:
                 return r
     g = geom(n, n - 1 - min(args.below, n - 1), wb)
-    tape = [sample_instr(rng, nr) for _ in range(n)]
-    j = rng.randrange(n)
+    want_dead = bool(args.live_frac) and rng.random() >= args.live_frac
+    for _ in range(64):                           # --live-frac: draw until live / dead as wanted
+        tape = [sample_instr(rng, nr) for _ in range(n)]
+        j = rng.randrange(n)
+        regs = [rng.randint(0, (1 << g.wb) - 1) for _ in range(nr)]
+        if not args.live_frac:
+            dead = None
+            break
+        dead = is_dead(tape, j, regs, g.wb, horizon or args.live_horizon)
+        if dead == want_dead:
+            break
     ring = {(j + m) % n: (g.head - (m - 1)) % g.N for m in range(1, n)}
-    regs = [rng.randint(0, (1 << g.wb) - 1) for _ in range(nr)]
     if warm:                                      # the registers k instructions after random ones
         k = rng.randint(0, args.warm_cycles)
         for m in range(k - 1, -1, -1):            # ... ending with instruction j itself
             op, a, b, d = tape[(j - m) % n]
             regs[d] = apply_op(op, regs[a], regs[b], regs[d], g.wb)
-    return dict(g=g, nr=nr, tape=tape, ring=ring, inmem=j, regs=tuple(regs))
+    return dict(g=g, nr=nr, tape=tape, ring=ring, inmem=j, regs=tuple(regs), dead=dead)
 
 
 def load_event(run):
@@ -472,9 +497,14 @@ def pool_push(key, x_end, runs, depth, ok, adv=None):
     xs = x_end.detach().cpu().numpy().astype(np.float16 if args.pool_fp16 else np.float32)
     adv = args.cycles if adv is None else adv
     k = 0
+    n_dead = sum(1 for e in p if e[1].get("dead"))
     for i, run in enumerate(runs):
         if args.pool_gate and not ok[i]:
             continue
+        if args.live_frac and run.get("dead"):        # dead states at most 1 - live_frac of the pool
+            if n_dead >= (1 - args.live_frac) * max(len(p), 1):
+                continue
+            n_dead += 1
         p.append((xs[i].copy(), run, depth[i] + adv))  # a view would pin the whole batch
         k += 1
     cap = args.pool_size
@@ -712,11 +742,12 @@ def evaluate(cycles, bs, kind="random"):
     execute AND every instruction pixel right at both checkpoints. prog = memory
     alone right at the end of every execute (the program computes correctly)."""
     erng = random.Random(991 + cycles)
-    runs = [fresh_run(args.eval_instrs, args.eval_regs, erng, kind=kind) for _ in range(bs)]
+    runs = [fresh_run(args.eval_instrs, args.eval_regs, erng, kind=kind, horizon=cycles) for _ in range(bs)]
+    dead = torch.tensor([bool(r.get("dead")) for r in runs], device=DEV)
     x = start_state(runs)
     exact = torch.ones(bs, dtype=torch.bool, device=DEV)
     prog = exact.clone()
-    per, per_prog = [], []
+    per, per_prog, per_dead = [], [], []
     lagged = [False] * bs
     for _ in range(cycles):
         before = runs
@@ -736,7 +767,11 @@ def evaluate(cycles, bs, kind="random"):
         prog &= (decode(runs, seq[:, -1, 0]) == want_bits(runs)).flatten(1).all(1)
         x = seq[:, -1]
         per.append(float(exact.float().mean()))
-        per_prog.append(float(prog.float().mean()))
+        live = prog[~dead] if args.live_frac else prog        # live programs only (dead ones are easy)
+        per_prog.append(float(live.float().mean()) if len(live) else 0.0)
+        if args.live_frac:
+            per_dead.append(float(prog[dead].float().mean()) if dead.any() else 1.0)
+    evaluate.dead = per_dead
     return per, per_prog
 
 
@@ -864,6 +899,8 @@ for step in bar:
             rec[f"cyc{c}"] = round(per[c - 1], 4)
         for c in EVAL_CYCLES:
             rec[f"prog{c}"] = round(per_prog[c - 1], 4)
+            if args.live_frac:
+                rec[f"dprog{c}"] = round(evaluate.dead[c - 1], 4)
             if nper:
                 rec[f"nprog{c}"] = round(nper[c - 1], 4)
         score = float(np.mean([rec[f"cyc{c}"] for c in EVAL_CYCLES]))
