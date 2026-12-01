@@ -335,12 +335,12 @@ def is_dead(tape, j, regs, wb, horizon):
     """Reference run from the state where instruction j has executed: dead if memory ends all-zero
     or did not change over the last full pass of the program."""
     n, regs = len(tape), list(regs)
-    hist = []
+    hist = [tuple(regs)]
     for m in range(horizon):
         op, a, b, d = tape[(j + 1 + m) % n]
         regs[d] = apply_op(op, regs[a], regs[b], regs[d], wb)
         hist.append(tuple(regs))
-    return all(v == 0 for v in regs) or len(set(hist[-n:])) == 1
+    return all(v == 0 for v in regs) or len(set(hist[-(n + 1):])) == 1   # n transitions = one full pass
 
 
 def fresh_run(n, nr, rng, warm=False, kind=None, wb=None, horizon=None):
@@ -371,6 +371,8 @@ def fresh_run(n, nr, rng, warm=False, kind=None, wb=None, horizon=None):
         for m in range(k - 1, -1, -1):            # ... ending with instruction j itself
             op, a, b, d = tape[(j - m) % n]
             regs[d] = apply_op(op, regs[a], regs[b], regs[d], g.wb)
+        if args.live_frac:                        # the label describes the warmed registers
+            dead = is_dead(tape, j, regs, g.wb, horizon or args.live_horizon)
     return dict(g=g, nr=nr, tape=tape, ring=ring, inmem=j, regs=tuple(regs), dead=dead)
 
 
@@ -501,6 +503,8 @@ def pool_push(key, x_end, runs, depth, ok, adv=None):
     for i, run in enumerate(runs):
         if args.pool_gate and not ok[i]:
             continue
+        if args.live_frac and run.get("tape") and run["inmem"] is not None:   # relabel from the state now
+            run = dict(run, dead=is_dead(run["tape"], run["inmem"], run["regs"], run["g"].wb, args.live_horizon))
         if args.live_frac and run.get("dead"):        # dead states at most 1 - live_frac of the pool
             if n_dead >= (1 - args.live_frac) * max(len(p), 1):
                 continue
@@ -522,6 +526,11 @@ def pool_push(key, x_end, runs, depth, ok, adv=None):
                 del p[full[0]]                                      # oldest of the fullest band
         else:
             del p[: len(p) - cap]
+    if args.live_frac:                                # eviction may have raised the dead share: drop oldest dead
+        dead_i = [j for j, e in enumerate(p) if e[1].get("dead")]
+        excess = len(dead_i) - int((1 - args.live_frac) * len(p))
+        for j in reversed(dead_i[:max(0, excess)]):
+            del p[j]
     return k
 
 
@@ -537,7 +546,7 @@ def pool_draw(key, bs, rng):
         bands = [b for b in ([e for e in p if depth_band(e[2]) == k] for k in range(3)) if len(b) >= bs]
         if bands:
             p = bands[rng.randrange(len(bands))]
-    ent = [p[rng.randrange(len(p))] for _ in range(bs)]
+    ent = rng.sample(p, bs) if len(p) >= bs else [p[rng.randrange(len(p))] for _ in range(bs)]   # no duplicates
     return (torch.from_numpy(np.stack([e[0] for e in ent])).to(DEV).float(),
             [e[1] for e in ent], [e[2] for e in ent])
 
@@ -608,6 +617,7 @@ if args.init_from:
             print("widened", k, tuple(v.shape), "->", tuple(w.shape))
     print("warm start:", args.init_from, nca.load_state_dict(sd, strict=False))
 apply_fire(nca, vars(args))
+nca.noise_first = True        # step noise before each update: scored frames are the rule's own output
 opt = torch.optim.Adam(nca.parameters(), lr=args.lr)
 
 run_dir = root / "runs" / f"TAPE_{time.strftime('%Y%m%d_%H%M%S')}_{args.tag}_s{args.seed}"

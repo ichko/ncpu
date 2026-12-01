@@ -78,6 +78,7 @@ class NeuralCA(nn.Module):
         self.alive_masking = AliveMasking(kernel_size, alive_threshold, padding_type)
         self.stochastic_update = StochasticUpdate(fire_rate)
         self.gaussian_noise = GaussianNoise(channels, read_only_dims)
+        self.noise_first = False      # True: noise before each update (scored frames are the rule's output)
         # self.border_mask = BorderMask()
         self.read_only_channels = ReadOnlyChannels(channels, read_only_dims)
         if self.learnable_initial_state:
@@ -89,6 +90,8 @@ class NeuralCA(nn.Module):
         seq = [x]
 
         for _ in range(steps):
+            if self.noise_first:                     # noise hits the state, the rule must undo it this step
+                x = self.gaussian_noise(x)
             delta = self.perception(x)
             delta = self.rule(delta)
             delta = self.read_only_channels(delta)
@@ -102,7 +105,8 @@ class NeuralCA(nn.Module):
                 x = self.state_bound * torch.tanh(x / self.state_bound)
             else:
                 x = torch.clamp(x, -self.state_bound, self.state_bound)
-            x = self.gaussian_noise(x)
+            if not self.noise_first:
+                x = self.gaussian_noise(x)
             seq.append(x)
 
         seq = torch.stack(seq)
