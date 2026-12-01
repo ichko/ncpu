@@ -95,7 +95,7 @@ def lineage(p, depth=0):
     """train rows, eval rows and checkpoint evals of this run with its ancestors before it,
     steps continued across restarts (a run starts at the last eval step of its parent)."""
     train, metrics, evals, offset = [], [], [], 0
-    par = parent_of(p) if depth < 4 else None
+    par = parent_of(p) if depth < 30 else None
     if par:
         train, metrics, evals, _ = lineage(par, depth + 1)
         offset = max([r["step"] for r in metrics] + [0])
@@ -141,7 +141,7 @@ def run_info(name):
     pending = [json.loads(q.read_text()) for q in (RUNS / "panel_jobs").glob("*.json")] if (RUNS / "panel_jobs").exists() else []
     train, metrics, evals, offset = lineage(p)
     renders, q, off_chain = [], p, []
-    while q is not None and len(off_chain) < 5:
+    while q is not None and len(off_chain) < 30:
         off_chain.append(q)
         q = parent_of(q)
     for q in off_chain:                                   # this run first, then its parents
