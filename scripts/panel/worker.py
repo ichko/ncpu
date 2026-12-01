@@ -33,6 +33,9 @@ import numpy as np
 import torch
 from PIL import Image, ImageDraw
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+from ncpu.tape_programs import PROGRAMS  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 RUNS = ROOT / "runs"
 JOBS = RUNS / "panel_jobs"
@@ -159,12 +162,44 @@ class Sheets:
 
 
 @torch.no_grad()
-def render(T, nca, K, out, kind, cycles, nr, wb, n, show=4, seed=0, every=True):
+def named_runs(T, name):
+    """The named program's start states: the last instruction is loaded (and done), instruction 0 is next."""
+    tape, starts = PROGRAMS[name]
+    n = len(tape)
+    g = T["geom"](n, n - 1 - min(T["args"].below, n - 1), 4)
+    j = n - 1
+    ring = {(j + m) % n: (g.head - (m - 1)) % g.N for m in range(1, n)}
+    return [dict(g=g, nr=4, tape=list(tape), ring=ring, inmem=j, regs=tuple(r), dead=False) for r in starts]
+
+
+@torch.no_grad()
+def named_eval(T, nca, K, cycles=1000):
+    """First wrong instruction per start state of every named program (None = right for all cycles)."""
+    res = {}
+    for name in PROGRAMS:
+        runs = named_runs(T, name)
+        x = T["start_state"](runs)
+        fail = [None] * len(runs)
+        for c in range(1, cycles + 1):
+            runs, _, _, _ = T["cycle_targets"](runs)
+            x = nca(x, K)[:, -1]
+            ok = (T["decode"](runs, x[:, 0]) == T["want_bits"](runs)).flatten(1).all(1).tolist()
+            for i, o in enumerate(ok):
+                if not o and fail[i] is None:
+                    fail[i] = c
+            if all(f is not None for f in fail):
+                break
+        res[name] = fail
+    return res
+
+
+def render(T, nca, K, out, kind, cycles, nr, wb, n, show=4, seed=0, every=True, runs=None):
     """every: each NCA step is a frame (no skipping); else one frame per instruction. A program's border turns red at the end of
     the first instruction whose result is wrong."""
     COL = colors(T)
     rng = random.Random(seed)
-    runs = [T["fresh_run"](n, nr, rng, kind="random", wb=wb) for _ in range(show)]
+    runs = runs or [T["fresh_run"](n, nr, rng, kind="random", wb=wb) for _ in range(show)]
+    show = len(runs)
     x = T["start_state"](runs)
     truth0 = x[:, :4].cpu().numpy()
     bad = np.zeros(show, bool)
@@ -247,9 +282,11 @@ def process(run, ck, job=None):
     base.mkdir(parents=True, exist_ok=True)
     render(T, nca, K, base / "steps", "steps", 3, a.eval_regs, a.word_bits, a.eval_instrs)     # quick, first
     render(T, nca, K, base / "long", "long", opt.long_cycles, a.eval_regs, a.word_bits, a.eval_instrs)
+    render(T, nca, K, base / "fib", "fib", opt.long_cycles, 4, 4, len(PROGRAMS["fib"][0]), runs=named_runs(T, "fib"))
     t0 = time.time()
     ev = long_eval(T, nca, K)
-    (base / "eval.json").write_text(json.dumps(dict(step=step, cases=ev, seconds=round(time.time() - t0))))
+    progs = named_eval(T, nca, K)
+    (base / "eval.json").write_text(json.dumps(dict(step=step, cases=ev, programs=progs, seconds=round(time.time() - t0))))
     (base / "done.json").write_text(json.dumps(dict(mtime=stamp(run, ck), step=step)))
     prune(run)
 
@@ -261,7 +298,7 @@ def prune(run):
     keep = set(cks[-3:]) | {d for d in cks if int(d.name[4:]) % (10 * int(json.loads((run / "config.json").read_text())["ckpt_every"] or 1)) == 0}
     for d in cks:
         if d not in keep:
-            for sub in ("long", "steps"):
+            for sub in ("long", "steps", "fib"):
                 if (d / sub).exists():
                     shutil.rmtree(d / sub)
 

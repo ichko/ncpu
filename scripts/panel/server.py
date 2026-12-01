@@ -146,14 +146,15 @@ def run_info(name):
         q = parent_of(q)
     for q in off_chain:                                   # this run first, then its parents
         for d in sorted((q / "panel").glob("nca_*"), reverse=True) if (q / "panel").exists() else []:
-            kinds = [k for k in ("long", "steps") if (d / k / "manifest.json").exists()]
+            kinds = [k for k in ("long", "fib", "steps") if (d / k / "manifest.json").exists()]
             if kinds:
                 ev = d / "eval.json"
                 e = json.loads(ev.read_text()) if ev.exists() else {}
                 ck = q / f"{d.name}.pt"
                 renders.append(dict(run=q.name, ckpt=d.name, kinds=kinds, step=e.get("step") or (json.loads((d / "done.json").read_text()).get("step") if (d / "done.json").exists() else None),
                                     saved=int((d / kinds[0] / "manifest.json").stat().st_mtime),
-                                    acc=(e.get("cases", {}).get("4x4", {}).get("curve", {}).get("1000"))))
+                                    acc=(e.get("cases", {}).get("4x4", {}).get("curve", {}).get("1000")),
+                                    programs=e.get("programs")))
     return dict(name=name, config=json.loads((p / "config.json").read_text()), offset=offset,
                 metrics=metrics, train=train, evals=evals, ckpts=cks, jobs=jobs, renders=renders,
                 pending=[j for j in pending if j.get("run") == name])

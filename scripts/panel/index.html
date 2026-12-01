@@ -60,7 +60,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
   <section class="card"><h2>Rollout</h2>
     <div class="controls">
       <select id="ckSel"></select>
-      <select id="kindSel"><option value="long">100 instructions</option><option value="steps">3 instructions</option></select>
+      <select id="kindSel"><option value="long">100 instructions</option><option value="fib">Fibonacci</option><option value="steps">3 instructions</option></select>
     </div>
     <div class="controls">
       <button id="pPlay" style="width:5em">Pause</button><button id="pPrev">&#9664;</button><button id="pNext">&#9654;</button>
@@ -133,6 +133,8 @@ async function loadRun(){
   const bc=DATA.ckpts.find(c=>c.name==='nca_best.pt');
   let bh=bm?`step <b>${bm.step}</b>${bm.t&&T0?` (${hm(bm.t-T0)} in)`:''}: ${pct(bm['prog'+longest])} of 8-instruction programs (4 reg x 4 bit) still correct after ${longest} instructions.`:'no validation yet';
   if(bc&&bc.eval)bh+=`<br>1000 instructions: `+Object.entries(bc.eval.cases).map(([c,v])=>`${c} ${pct(v.curve['1000'])}`+(v.survivors?` (${v.survivors_all_zero}/${v.survivors} all-zero)`:'')).join(' · ');
+  const pr=(DATA.renders.find(r=>r.programs)||{}).programs;
+  if(pr)bh+='<br>named programs, first wrong instruction (4 starts each, - = right for 1000): '+Object.entries(pr).map(([k,v])=>`${k} ${v.map(f=>f??'-').join('/')}`).join(' · ');
   $('best').innerHTML=bh;
   const sel=$('ckSel'),cur=sel.value;
   const ago=t=>{const m=Math.round((Date.now()/1000-t)/60);return m<60?m+' min ago':Math.floor(m/60)+'h '+(m%60)+'m ago'};
