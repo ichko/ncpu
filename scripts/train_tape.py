@@ -68,9 +68,9 @@ ap.add_argument("--regs", default="4,4", help="registers: min,max (drawn per ste
 ap.add_argument("--word-bits", type=int, default=4, help="bits per register (evaluation, and training without --bits)")
 ap.add_argument("--bits", default="", help="lo,hi: bits per register drawn per batch (default: --word-bits)")
 ap.add_argument("--live-frac", type=float, default=0.0,
-                help="share of random programs whose memory is still changing after --live-horizon instructions on
-                     the reference machine (the rest are dead: all-zero or frozen); 0 = no filter. The pool keeps
-                     dead states at most at 1 - this share")
+                help="share of random programs whose memory still changes after --live-horizon reference "
+                     "instructions (the rest are dead: all-zero or frozen); 0 = no filter. The pool keeps dead "
+                     "states at most at 1 - this share")
 ap.add_argument("--live-horizon", type=int, default=64, help="instructions simulated to call a training program live")
 ap.add_argument("--ref-area", type=int, default=0,
                 help="pictures larger than this many px get a proportionally smaller batch (GPU memory)")
