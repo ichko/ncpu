@@ -69,7 +69,7 @@ def runs():
                     step = max(step, json.loads(tail[-1])["step"])
                 except (json.JSONDecodeError, KeyError):
                     pass
-        out.append(dict(name=p.name, mtime=int(last), evals=len(m), step=step, live=time.time() - last < 900))
+        out.append(dict(name=p.name, mtime=int(last), evals=len(m), step=step, live=time.time() - last < 300))
     return out
 
 

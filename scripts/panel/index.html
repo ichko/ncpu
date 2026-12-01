@@ -76,7 +76,9 @@ const pct=v=>v==null?'-':Math.round(v*100)+'%';
 async function loadRuns(){
   const rs=await J('/api/runs'); const sel=$('runSel'); const cur=sel.value||RUN;
   sel.innerHTML=rs.map(r=>`<option value="${r.name}">${r.name.replace('TAPE_','')}</option>`).join('');
-  RUN=cur&&rs.some(r=>r.name===cur)?cur:(rs[0]&&rs[0].name); sel.value=RUN;
+  // follow the newest run (a restart creates a new one) unless the user picked another
+  RUN=window.PICKED&&rs.some(r=>r.name===window.PICKED)?window.PICKED:(rs[0]&&rs[0].name); sel.value=RUN;
+  if(RUN!==window.SHOWN){window.SHOWN=RUN;P.man=null;P.auto=true}
   const r=rs.find(r=>r.name===RUN);
   $('liveTag').textContent=r?(r.live?'training':'stopped')+' · step '+r.step:''; $('liveTag').className='pill '+(r&&r.live?'live':'dead');
 }
@@ -166,7 +168,7 @@ $('pScrub').oninput=e=>{P.i=+e.target.value;draw()};
 const SPEEDS=[0.25,0.5,0.75,1,2,4];
 $('pSpeed').oninput=e=>{$('pSpeedV').textContent=SPEEDS[+e.target.value]+'x'};
 $('ckSel').onchange=()=>{P.auto=false;openSel()};$('kindSel').onchange=()=>{P.auto=false;openSel()};
-$('runSel').onchange=e=>{RUN=e.target.value;P.man=null;loadRun()};
+$('runSel').onchange=e=>{window.PICKED=e.target.value;RUN=e.target.value;window.SHOWN=RUN;P.man=null;loadRun()};
 async function refresh(){try{await loadRuns();await loadRun();await loadSys()}catch(e){console.error(e)}}
 refresh();setInterval(refresh,30000);
 </script>
