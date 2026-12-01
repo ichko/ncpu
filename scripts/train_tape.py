@@ -840,7 +840,7 @@ for step in bar:
 
     if step % args.log_every == 0:
         tlog.write(json.dumps({
-            "step": step, "loss": round(loss, 6), "load": round(ll, 6), "mem": round(ml, 6),
+            "step": step, "t": round(time.time(), 1), "loss": round(loss, 6), "load": round(ll, 6), "mem": round(ml, 6),
             "tape": round(tl, 6), "grad_norm": round(gn, 4), "n": n, "nr": nr, "wb": wb, "nc": nc, "bs": bs, "from_pool": bool(drawn),
             "mean_depth": round(float(np.mean(depth)), 2), "deep_kept": deep_log["kept"], "batch_ok": round(float(np.mean(ok)), 3),
             "pool": sum(len(p) for p in _pool.values()), "pushed": pushed, **ops}) + "\n")
@@ -856,7 +856,7 @@ for step in bar:
         if ema is not None:
             nca.load_state_dict(raw)
         depths = [e[2] for p in _pool.values() for e in p]
-        rec = {"step": step, "loss": round(loss, 6),
+        rec = {"step": step, "t": round(time.time(), 1), "loss": round(loss, 6),
                "pool": sum(len(p) for p in _pool.values()),
                "pool_depth_mean": round(float(np.mean(depths)), 1) if depths else 0,
                "pool_depth_max": int(max(depths)) if depths else 0}

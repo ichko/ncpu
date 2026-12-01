@@ -14,6 +14,7 @@
 
 import argparse
 import json
+import shutil
 import subprocess
 import time
 import uuid
@@ -56,8 +57,19 @@ def runs():
     out = []
     for p in rs[:40]:
         m = read_jsonl(p / "metrics.jsonl")
-        out.append(dict(name=p.name, mtime=int(p.stat().st_mtime), evals=len(m),
-                        step=m[-1]["step"] if m else 0, live=time.time() - p.stat().st_mtime < 600))
+        tl = p / "train.jsonl"
+        last = tl.stat().st_mtime if tl.exists() else p.stat().st_mtime
+        step = m[-1]["step"] if m else 0
+        if tl.exists():                                      # the train log is ahead of the evals
+            with tl.open("rb") as f:
+                f.seek(max(0, tl.stat().st_size - 4096))
+                tail = [ln for ln in f.read().decode(errors="ignore").splitlines() if ln.startswith("{")]
+            if tail:
+                try:
+                    step = max(step, json.loads(tail[-1])["step"])
+                except (json.JSONDecodeError, KeyError):
+                    pass
+        out.append(dict(name=p.name, mtime=int(last), evals=len(m), step=step, live=time.time() - last < 900))
     return out
 
 
@@ -67,15 +79,17 @@ def run_info(name):
         return None
     tl = p / "train.jsonl"
     n = sum(1 for _ in tl.open()) if tl.exists() else 0
-    keys = ["step", "loss", "load", "mem", "tape", "grad_norm", "n", "nr", "wb", "nc", "batch_ok", "pool", "mean_depth"]
+    keys = ["step", "t", "loss", "load", "mem", "tape", "grad_norm", "n", "nr", "wb", "nc", "batch_ok", "pool", "mean_depth"]
     train = read_jsonl(tl, every=max(1, n // 1500), keys=keys)
     cks = []
     for c in sorted(p.glob("nca_*.pt")):
+        if c.name in ("nca_latest.pt", "nca_last.pt"):     # the worker renders numbered checkpoints and best
+            continue
         name_ = c.stem
         pdir = p / "panel" / name_
         ev = pdir / "eval.json"
         cks.append(dict(name=c.name, mtime=int(c.stat().st_mtime), size=c.stat().st_size,
-                        rendered=(pdir / "done.json").exists(),
+                        rendered=(pdir / "long" / "manifest.json").exists(),
                         eval=json.loads(ev.read_text()) if ev.exists() else None))
     jobs = []
     jd = p / "panel" / "jobs"
@@ -100,8 +114,22 @@ def gpu():
         return None
 
 
+_du = {"t": 0, "gb": 0.0}
+
+
+def runs_gb():
+    if time.time() - _du["t"] > 300:                     # du of runs/ at most every 5 minutes
+        try:
+            out = subprocess.run(["du", "-sb", str(RUNS)], capture_output=True, text=True, timeout=60).stdout
+            _du.update(t=time.time(), gb=round(int(out.split()[0]) / 2 ** 30, 1))
+        except Exception:
+            pass
+    return _du["gb"]
+
+
 def system():
     vm, sw = psutil.virtual_memory(), psutil.swap_memory()
+    du = shutil.disk_usage(RUNS)
     procs = []
     for pr in psutil.process_iter(["pid", "cmdline", "memory_info", "create_time"]):
         cl = " ".join(pr.info["cmdline"] or [])
@@ -111,7 +139,9 @@ def system():
                               up_h=round((time.time() - pr.info["create_time"]) / 3600, 2)))
     return dict(ram_used_gb=round((vm.total - vm.available) / 2 ** 30, 1), ram_total_gb=round(vm.total / 2 ** 30, 1),
                 ram_avail_gb=round(vm.available / 2 ** 30, 1), swap_used_gb=round(sw.used / 2 ** 30, 1),
-                cpu=psutil.cpu_percent(), gpu=gpu(), procs=procs, t=int(time.time()))
+                cpu=psutil.cpu_percent(), gpu=gpu(), procs=procs, t=int(time.time()),
+                disk_used_gb=round(du.used / 2 ** 30), disk_total_gb=round(du.total / 2 ** 30),
+                disk_free_gb=round(du.free / 2 ** 30), runs_gb=runs_gb())
 
 
 class H(SimpleHTTPRequestHandler):
@@ -160,8 +190,9 @@ class H(SimpleHTTPRequestHandler):
             run, ck = str(body.get("run", "")), str(body.get("ckpt", ""))
             if "/" in run or "/" in ck or not (RUNS / run / ck).exists():
                 return self.send_json({"error": "bad run/ckpt"}, 400)
-            job = dict(run=run, ckpt=ck, kind="long" if body.get("kind") == "long" else "steps",
-                       cycles=max(1, min(int(body.get("cycles", 200)), 2000)),
+            every = bool(body.get("every", True))
+            job = dict(run=run, ckpt=ck, kind="long" if body.get("kind") == "long" else "steps", every=every,
+                       cycles=max(1, min(int(body.get("cycles", 100)), 300 if every else 2000)),
                        regs=max(2, min(int(body.get("regs", 4)), 16)),
                        bits=max(2, min(int(body.get("bits", 4)), 8)),
                        instrs=max(2, min(int(body.get("instrs", 8)), 64)),

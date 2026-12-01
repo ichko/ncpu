@@ -7,8 +7,8 @@ checkpoint without a render it writes runs/<run>/panel/<ckpt>/:
     eval.json        1000-cycle survival per (registers, bits): fraction of programs whose
                      memory is still exactly right at cycles 1, 10, 100, 1000, and how many of
                      the survivors hold all-zero memory (random programs drift to zeros)
-    steps/           one frame per NCA step for 3 instructions (load / execute visible)
-    long/            one frame per instruction cycle for --long-cycles cycles
+    steps/           one frame per NCA step for 3 instructions
+    long/            one frame per NCA step for --long-cycles instructions (no frames skipped)
 
 Frames are stored as sprite sheets (sheet_<k>.png, --per-sheet frames each) plus
 manifest.json, so the page can pause, step and change speed. Each frame shows, per
@@ -22,6 +22,7 @@ rendered first.
 import argparse
 import json
 import random
+import shutil
 import sys
 import time
 import traceback
@@ -38,7 +39,7 @@ JOBS = RUNS / "panel_jobs"
 ap = argparse.ArgumentParser()
 ap.add_argument("--poll", type=int, default=60)
 ap.add_argument("--runs", type=int, default=1, help="newest runs to watch")
-ap.add_argument("--long-cycles", type=int, default=300)
+ap.add_argument("--long-cycles", type=int, default=100)
 ap.add_argument("--eval-cycles", type=int, default=1000)
 ap.add_argument("--eval-batch", type=int, default=64)
 ap.add_argument("--eval-cases", default="4x4,8x4,4x6,2x4", help="registers x bits")
@@ -111,57 +112,79 @@ def compose(COL, model, truth, bad, label):
     return im
 
 
-def save_frames(out, frames, labels, meta):
-    out.mkdir(parents=True, exist_ok=True)
-    fw, fh = frames[0].size
-    per = opt.per_sheet
-    cols = 8
-    sheets = 0
-    for s in range(0, len(frames), per):
-        chunk = frames[s:s + per]
-        rows = (len(chunk) + cols - 1) // cols
-        sheet = Image.new("RGB", (cols * fw, rows * fh), (255, 255, 255))
-        for j, f in enumerate(chunk):
-            sheet.paste(f, ((j % cols) * fw, (j // cols) * fh))
-        sheet.save(out / f"sheet_{sheets}.png", optimize=True)
-        sheets += 1
-    (out / "manifest.json").write_text(json.dumps(dict(meta, frames=len(frames), fw=fw, fh=fh, cols=cols,
-                                                       per_sheet=per, sheets=sheets, labels=labels)))
+class Sheets:
+    """Writes frames into sprite sheets as they come (never all frames in RAM)."""
+
+    def __init__(self, out):
+        self.out, self.cur, self.n, self.sheets, self.labels = out, [], 0, 0, []
+        out.mkdir(parents=True, exist_ok=True)
+        for old in out.glob("sheet_*.png"):
+            old.unlink()
+
+    def add(self, frame, label):
+        self.cur.append(frame)
+        self.labels.append(label)
+        self.n += 1
+        if len(self.cur) == opt.per_sheet:
+            self.flush()
+
+    def replace_last(self, frame):
+        if self.cur:
+            self.cur[-1] = frame
+
+    def flush(self):
+        if not self.cur:
+            return
+        self.fw, self.fh = self.cur[0].size
+        cols = 8
+        rows = (len(self.cur) + cols - 1) // cols
+        sheet = Image.new("RGB", (cols * self.fw, rows * self.fh), (255, 255, 255))
+        for j, f in enumerate(self.cur):
+            sheet.paste(f, ((j % cols) * self.fw, (j // cols) * self.fh))
+        sheet.save(self.out / f"sheet_{self.sheets}.png", optimize=True)
+        self.sheets += 1
+        self.cur = []
+
+    def close(self, meta):
+        self.flush()
+        (self.out / "manifest.json").write_text(json.dumps(dict(
+            meta, frames=self.n, fw=self.fw, fh=self.fh, cols=8, per_sheet=opt.per_sheet,
+            sheets=self.sheets, labels=self.labels)))
 
 
 @torch.no_grad()
-def render(T, nca, K, out, kind, cycles, nr, wb, n, show=4, seed=0):
+def render(T, nca, K, out, kind, cycles, nr, wb, n, show=4, seed=0, every=True):
+    """every: each NCA step is a frame (no skipping); else one frame per instruction. A program's border turns red at the end of
+    the first instruction whose result is wrong."""
     COL = colors(T)
     rng = random.Random(seed)
     runs = [T["fresh_run"](n, nr, rng, kind="random", wb=wb) for _ in range(show)]
     x = T["start_state"](runs)
     truth0 = x[:, :4].cpu().numpy()
     bad = np.zeros(show, bool)
-    frames, labels = [compose(COL, truth0, truth0, bad, f"{kind}: start")], ["start"]
+    sh = Sheets(out)
+    sh.add(compose(COL, truth0, truth0, bad, "start"), "start")
     fail = [None] * show
+    load = T["args"].load_steps
     for c in range(1, cycles + 1):
         runs, t_load, t_mem, t_tape = T["cycle_targets"](runs)
         truth = torch.cat([t_mem[:, None], t_tape], 1).cpu().numpy()
-        if kind == "steps":
+        if every:
             for s in range(K):
                 x = nca(x, 1)[:, -1].clone()
-                ph = "load" if s < T["args"].load_steps else "execute"
-                lab = f"instruction {c}  step {s + 1}/{K}  {ph}"
-                frames.append(compose(COL, x[:, :4].cpu().numpy(), truth, bad, lab)); labels.append(lab)
+                lab = f"instruction {c}/{cycles}  step {s + 1}/{K}  {'load' if s < load else 'execute'}  wrong: {int(bad.sum())}/{show}"
+                sh.add(compose(COL, x[:, :4].cpu().numpy(), truth, bad, lab), lab)
         else:
             x = nca(x, K)[:, -1].clone()
+            lab = f"instruction {c}/{cycles} (one frame per instruction)  wrong: {int(bad.sum())}/{show}"
+            sh.add(compose(COL, x[:, :4].cpu().numpy(), truth, bad, lab), lab)
         ok = (T["decode"](runs, x[:, 0]) == T["want_bits"](runs)).flatten(1).all(1).cpu().numpy()
         for i in range(show):
             if not ok[i] and fail[i] is None:
                 fail[i] = c
         bad = np.array([f is not None for f in fail])
-        if kind == "steps":
-            frames[-1] = compose(COL, x[:, :4].cpu().numpy(), truth, bad, labels[-1])
-        else:
-            lab = f"cycle {c}/{cycles}   wrong: {int(bad.sum())}/{show}"
-            frames.append(compose(COL, x[:, :4].cpu().numpy(), truth, bad, lab)); labels.append(lab)
-    save_frames(out, frames, labels, dict(kind=kind, regs=nr, bits=wb, instrs=n, cycles=cycles,
-                                          fail=fail, ms=80 if kind == "steps" else 60))
+        sh.replace_last(compose(COL, x[:, :4].cpu().numpy(), truth, bad, sh.labels[-1]))
+    sh.close(dict(kind=kind, regs=nr, bits=wb, instrs=n, cycles=cycles, fail=fail, every=every, ms=40 if every else 80))
 
 
 @torch.no_grad()
@@ -207,7 +230,7 @@ def process(run, ck, job=None):
     if job:
         out = run / "panel" / "jobs" / job["id"]
         render(T, nca, K, out / job["kind"], job["cycles"], job["regs"], job["bits"], job["instrs"],
-               show=job.get("show", 4), seed=job.get("seed", 0))
+               show=job.get("show", 4), seed=job.get("seed", 0), every=job.get("every", True))
         return
     base = run / "panel" / ck.replace(".pt", "")
     base.mkdir(parents=True, exist_ok=True)
@@ -217,6 +240,19 @@ def process(run, ck, job=None):
     render(T, nca, K, base / "steps", "steps", 3, a.eval_regs, a.word_bits, a.eval_instrs)
     render(T, nca, K, base / "long", "long", opt.long_cycles, a.eval_regs, a.word_bits, a.eval_instrs)
     (base / "done.json").write_text(json.dumps(dict(mtime=stamp(run, ck), step=step)))
+    prune(run)
+
+
+def prune(run):
+    """Keep rollout renders (the big part) for best, the newest 3 checkpoints and every 10th;
+    older ones keep only their eval numbers."""
+    cks = sorted(d for d in (run / "panel").glob("nca_0*") if d.is_dir())
+    keep = set(cks[-3:]) | {d for d in cks if int(d.name[4:]) % (10 * int(json.loads((run / "config.json").read_text())["ckpt_every"] or 1)) == 0}
+    for d in cks:
+        if d not in keep:
+            for sub in ("long", "steps"):
+                if (d / sub).exists():
+                    shutil.rmtree(d / sub)
 
 
 def todo():

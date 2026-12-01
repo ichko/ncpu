@@ -10,180 +10,148 @@
 @media (prefers-color-scheme:dark){:root{--bg:#141416;--card:#1d1d20;--ink:#ececee;--mute:#9a9aa2;--line:#2c2c31;--acc:#6e9cff;--bad:#ff6b5e;--ok:#5cc28a;--warn:#e0b040}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif}
-header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-header h1{font-size:16px;margin:0;margin-right:auto}
-select,button,input,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
-button{cursor:pointer}button.primary{background:var(--acc);color:#fff;border-color:var(--acc)}
-main{max-width:1200px;margin:0 auto;padding:16px;display:grid;gap:16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
-.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin:0 0 10px}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
-.stats{display:flex;flex-wrap:wrap;gap:10px}
-.stat{border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:120px}
-.stat b{display:block;font-size:18px}.stat span{color:var(--mute);font-size:12px}
-.bar{height:6px;background:var(--line);border-radius:3px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line)}
+header .in{max-width:1200px;margin:0 auto;padding:8px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+header h1{font-size:15px;margin:0;margin-right:auto}
+select,button,input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+button{cursor:pointer}
+main{max-width:1200px;margin:0 auto;padding:12px 16px;display:grid;gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}
+.card h2{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin:0 0 8px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.stats{display:flex;flex-wrap:wrap;gap:8px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-width:110px}
+.stat b{display:block;font-size:16px}.stat span{color:var(--mute);font-size:12px}
+.bar{height:5px;background:var(--line);border-radius:3px;margin-top:5px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
 .bar i.warn{background:var(--warn)}.bar i.bad{background:var(--bad)}
-.chartbox{position:relative;height:260px}
-table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{text-align:left;padding:6px;border-bottom:1px solid var(--line);white-space:nowrap}
-th{color:var(--mute);font-weight:500}
-.tablewrap{overflow-x:auto}
-.pill{display:inline-block;padding:1px 7px;border-radius:10px;font-size:12px;border:1px solid var(--line)}
+.chartbox{position:relative;height:240px}
+.pill{padding:1px 8px;border-radius:10px;font-size:12px;border:1px solid var(--line)}
 .live{color:var(--ok)}.dead{color:var(--mute)}
-#player canvas{max-width:100%;image-rendering:pixelated;background:#fff;border:1px solid var(--line);border-radius:6px}
-.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
-.controls input[type=range]{flex:1;min-width:140px}
-.mute{color:var(--mute)}
-.notes div{padding:6px 0;border-bottom:1px solid var(--line)}
-.form{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.form label{display:flex;flex-direction:column;font-size:12px;color:var(--mute)}
-.form input{width:80px}
-.best{border-color:var(--ok)}
+canvas#pCanvas{max-width:100%;image-rendering:pixelated;background:#fff;border-radius:6px}
+.controls{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.controls input[type=range]{flex:1;min-width:120px}
+.mute{color:var(--mute);font-size:12px}
+.best{border-color:var(--ok)}#best{font-size:14px;color:var(--ink)}
 </style>
 </head>
 <body>
-<header>
+<header><div class="in">
   <h1>NCPU training</h1>
   <select id="runSel"></select>
   <span id="liveTag" class="pill"></span>
-  <span class="mute" id="updated"></span>
-</header>
+</div></header>
 <main>
-  <section class="card"><h2>Machine</h2><div class="stats" id="sys"></div></section>
-
-  <section class="card best" id="bestCard"><h2>Best model so far</h2><div id="best" class="mute">-</div></section>
+  <section class="stats" id="sys"></section>
+  <section class="card best"><h2>Best model so far</h2><div id="best" class="mute">no validation yet</div></section>
 
   <div class="grid2">
-    <section class="card"><h2>Training loss</h2><div class="chartbox"><canvas id="cLoss"></canvas></div></section>
-    <section class="card"><h2>Programs still correct after N instructions (in-run eval)</h2><div class="chartbox"><canvas id="cEval"></canvas></div></section>
+    <section class="card"><h2>Loss</h2><div class="chartbox"><canvas id="cLoss"></canvas></div></section>
+    <section class="card" id="evalCard"><h2>Validation: programs correct after N instructions</h2><div class="chartbox"><canvas id="cEval"></canvas></div></section>
   </div>
-  <section class="card"><h2>1000-instruction test per checkpoint (registers x bits)</h2><div class="chartbox"><canvas id="cLong"></canvas></div></section>
+  <section class="card" id="longCard"><h2>Validation: 1000 instructions, registers x bits</h2><div class="chartbox"><canvas id="cLong"></canvas></div></section>
 
-  <section class="card" id="player"><h2>Rollout viewer</h2>
-    <div class="mute" id="pTitle">Pick a checkpoint below.</div>
+  <section class="card"><h2>Rollout</h2>
     <div class="controls">
+      <select id="ckSel"></select>
+      <select id="kindSel"><option value="long">100 instructions</option><option value="steps">3 instructions</option></select>
       <button id="pPlay">Pause</button><button id="pPrev">&#9664;</button><button id="pNext">&#9654;</button>
       <input type="range" id="pScrub" min="0" max="0" value="0">
-      <label class="mute">speed <input type="range" id="pSpeed" min="0.1" max="4" step="0.1" value="1" style="width:90px"></label>
+      <input type="range" id="pSpeed" min="0.1" max="20" step="0.1" value="1" style="max-width:100px"><span class="mute" id="pSpeedV">1x</span>
     </div>
     <div class="mute" id="pLabel"></div>
     <canvas id="pCanvas" width="10" height="10"></canvas>
-    <div class="mute">Left of each pair: the model. Right: the true machine. Red border: memory went wrong.</div>
-  </section>
-
-  <section class="card"><h2>Checkpoints</h2><div class="tablewrap"><table id="ckTable"></table></div></section>
-
-  <section class="card"><h2>Render a custom rollout</h2>
-    <div class="form">
-      <label>checkpoint<select id="rCk"></select></label>
-      <label>view<select id="rKind"><option value="long">one frame per instruction</option><option value="steps">every NCA step</option></select></label>
-      <label>instructions run<input id="rCycles" type="number" value="1000"></label>
-      <label>program length<input id="rInstrs" type="number" value="8"></label>
-      <label>registers<input id="rRegs" type="number" value="4"></label>
-      <label>bits<input id="rBits" type="number" value="4"></label>
-      <button class="primary" id="rGo">Queue</button>
-    </div>
-    <div class="mute" id="rMsg"></div>
-    <div id="jobs"></div>
-  </section>
-
-  <section class="card"><h2>Change log</h2>
-    <div class="form"><textarea id="noteText" rows="2" style="flex:1;min-width:220px" placeholder="what changed, e.g. 'lowered lr to 1e-5, resumed at 40k'"></textarea><button id="noteGo">Add</button></div>
-    <div class="notes" id="notes"></div>
   </section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let RUN=null, DATA=null, charts={};
-const fmt=t=>new Date(t*1000).toLocaleString();
+let RUN=null, DATA=null, charts={}, SPEED='-', T0=null;
 async function J(u,o){const r=await fetch(u,o);return r.json()}
 function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()}
-const PAL=['#2f6fdf','#e07b39','#2e8b57','#b04fc4','#c9a400','#d4352b','#3fb6c8','#7a7a7a','#8c564b'];
+const PAL=['#2f6fdf','#e07b39','#2e8b57','#b04fc4','#c9a400','#d4352b','#3fb6c8','#7a7a7a'];
+const pct=v=>v==null?'-':Math.round(v*100)+'%';
 
 async function loadRuns(){
   const rs=await J('/api/runs'); const sel=$('runSel'); const cur=sel.value||RUN;
-  sel.innerHTML=rs.map(r=>`<option value="${r.name}">${r.live?'● ':''}${r.name.replace('TAPE_','')} (step ${r.step})</option>`).join('');
+  sel.innerHTML=rs.map(r=>`<option value="${r.name}">${r.name.replace('TAPE_','')}</option>`).join('');
   RUN=cur&&rs.some(r=>r.name===cur)?cur:(rs[0]&&rs[0].name); sel.value=RUN;
-  const r=rs.find(r=>r.name===RUN); $('liveTag').textContent=r&&r.live?'training':'stopped'; $('liveTag').className='pill '+(r&&r.live?'live':'dead');
+  const r=rs.find(r=>r.name===RUN);
+  $('liveTag').textContent=r?(r.live?'training':'stopped')+' · step '+r.step:''; $('liveTag').className='pill '+(r&&r.live?'live':'dead');
 }
 async function loadSys(){
   const s=await J('/api/system'); const g=s.gpu||{};
-  const ramP=s.ram_used_gb/s.ram_total_gb*100, gP=g.mem_total?g.mem_used/g.mem_total*100:0;
+  const ramP=s.ram_used_gb/s.ram_total_gb*100, gP=g.mem_total?g.mem_used/g.mem_total*100:0, dP=s.disk_used_gb/s.disk_total_gb*100;
   const cls=p=>p>90?'bad':p>80?'warn':'';
-  let h=`<div class="stat"><span>RAM</span><b>${s.ram_used_gb} / ${s.ram_total_gb} GB</b><div class="bar"><i class="${cls(ramP)}" style="width:${ramP}%"></i></div></div>`;
-  h+=`<div class="stat"><span>GPU memory</span><b>${(g.mem_used/1024||0).toFixed(1)} / ${(g.mem_total/1024||0).toFixed(0)} GB</b><div class="bar"><i class="${cls(gP)}" style="width:${gP}%"></i></div></div>`;
-  h+=`<div class="stat"><span>GPU</span><b>${g.util??'-'}% · ${g.temp??'-'}°C</b><span>${g.power??'-'} W</span></div>`;
-  h+=`<div class="stat"><span>CPU · swap</span><b>${s.cpu}% · ${s.swap_used_gb} GB</b></div>`;
-  for(const p of s.procs) h+=`<div class="stat"><span>${p.what} (pid ${p.pid})</span><b>${p.rss_gb} GB RAM</b><span>up ${p.up_h} h</span></div>`;
-  if(!s.procs.length) h+=`<div class="stat"><span>processes</span><b>none running</b></div>`;
+  const st=(n,v,p,sub)=>`<div class="stat"><span>${n}</span><b>${v}</b>${p!=null?`<div class="bar"><i class="${cls(p)}" style="width:${p}%"></i></div>`:''}${sub?`<span>${sub}</span>`:''}</div>`;
+  let h=st('RAM',`${s.ram_used_gb}/${s.ram_total_gb} GB`,ramP);
+  h+=st('GPU memory',`${(g.mem_used/1024||0).toFixed(1)}/${(g.mem_total/1024||0).toFixed(0)} GB`,gP);
+  h+=st('GPU',`${g.util??'-'}% · ${g.temp??'-'}°C`);
+  h+=st('Speed',SPEED);
+  h+=st('Disk',`${s.disk_free_gb} GB free`,dP,`runs: ${s.runs_gb} GB`);
+  for(const p of s.procs) h+=st(p.what,`${p.rss_gb} GB RAM`);
   $('sys').innerHTML=h;
 }
-function chart(id,cfg){if(charts[id]){charts[id].data=cfg.data;charts[id].options=cfg.options;charts[id].update('none');return}
-  charts[id]=new Chart($(id),cfg)}
-function baseOpts(ylog,ymax){const g=css('--line'),t=css('--mute');return{animation:false,maintainAspectRatio:false,parsing:false,
-  interaction:{mode:'nearest',intersect:false},plugins:{legend:{labels:{color:t,boxWidth:12}}},
-  scales:{x:{type:'linear',ticks:{color:t},grid:{color:g},title:{display:true,text:'training step',color:t}},
-          y:{type:ylog?'logarithmic':'linear',max:ymax,min:ylog?undefined:0,ticks:{color:t},grid:{color:g}}}}}
+function chart(id,cfg){if(charts[id]){charts[id].data=cfg.data;charts[id].options=cfg.options;charts[id].update('none');return}charts[id]=new Chart($(id),cfg)}
+function opts(ylog,ymax){const g=css('--line'),t=css('--mute');return{animation:false,maintainAspectRatio:false,parsing:false,
+  interaction:{mode:'nearest',intersect:false},plugins:{legend:{labels:{color:t,boxWidth:10,font:{size:11}}},tooltip:{callbacks:{title:it=>{const x=it[0].parsed.x;const r=nearestT(x);return `step ${x}`+(r!=null?` · ${hm(r)} after start`:'')}}}},
+  scales:{x:{type:'linear',ticks:{color:t},grid:{color:g}},y:{type:ylog?'logarithmic':'linear',max:ymax,min:ylog?undefined:0,ticks:{color:t},grid:{color:g}}}}}
+const hm=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h}h ${m}m`:`${m}m`};
 function smooth(a,k){const o=[];let s=0,q=[];for(const v of a){q.push(v);s+=v;if(q.length>k)s-=q.shift();o.push(s/q.length)}return o}
+function nearestT(step){if(!DATA||T0==null)return null;let best=null;for(const r of DATA.train){if(r.t&&(!best||Math.abs(r.step-step)<Math.abs(best.step-step)))best=r}for(const r of DATA.metrics){if(r.t&&(!best||Math.abs(r.step-step)<Math.abs(best.step-step)))best=r}return best?best.t-T0:null}
+const line=(label,pts,c,extra)=>Object.assign({label,data:pts,borderColor:c,backgroundColor:c,pointRadius:0,borderWidth:1.5},extra||{});
 
 async function loadRun(){
   if(!RUN)return; DATA=await J('/api/run?name='+encodeURIComponent(RUN));
-  const tr=DATA.train.filter(r=>r.loss!=null);
-  const ls=smooth(tr.map(r=>r.loss),15);
-  chart('cLoss',{type:'line',data:{datasets:[
-    {label:'loss (smoothed)',data:tr.map((r,i)=>({x:r.step,y:ls[i]})),borderColor:PAL[0],pointRadius:0,borderWidth:1.5},
-    {label:'memory part',data:tr.map((r,i)=>({x:r.step,y:r.mem})),borderColor:PAL[1]+'66',pointRadius:0,borderWidth:1}]},options:baseOpts(true)});
+  const tr=DATA.train.filter(r=>r.loss!=null), k=15;
+  const tt=tr.filter(r=>r.t); T0=tt.length?tt[0].t:null;
+  if(tt.length>2){const b=tt.at(-1),a=tt.find(r=>r.t>=b.t-900)||tt[0];
+    const sps=(b.step-a.step)/Math.max(1,b.t-a.t);SPEED=`${sps.toFixed(2)} steps/s`;
+    SPEED+=`<span> · ${hm(b.t-T0)} running</span>`}
+  const S=(f)=>smooth(tr.map(f),k).map((y,i)=>({x:tr[i].step,y}));
+  chart('cLoss',{type:'line',data:{datasets:[line('total',S(r=>r.loss),PAL[0]),line('register bits',S(r=>r.mem),PAL[1]),line('instruction pixels',S(r=>(r.load||0)+(r.tape||0)),PAL[2])]},options:opts(true)});
   const M=DATA.metrics; const hz=M.length?Object.keys(M[0]).filter(k=>/^prog\d+$/.test(k)).map(k=>+k.slice(4)).sort((a,b)=>a-b):[];
-  chart('cEval',{type:'line',data:{datasets:hz.map((h,i)=>({label:h+' instr',data:M.map(r=>({x:r.step,y:r['prog'+h]})),borderColor:PAL[i%PAL.length],pointRadius:1.5,borderWidth:1.5}))},options:baseOpts(false,1)});
+  $('evalCard').style.display=M.length>1?'':'none';
+  chart('cEval',{type:'line',data:{datasets:hz.map((h,i)=>line(h+' instr',M.map(r=>({x:r.step,y:r['prog'+h]})),PAL[i%PAL.length],{pointRadius:2}))},options:opts(false,1)});
   const cks=DATA.ckpts.filter(c=>c.eval&&/nca_\d+/.test(c.name));
   const cases=cks.length?Object.keys(cks[0].eval.cases):[];
-  chart('cLong',{type:'line',data:{datasets:cases.map((c,i)=>({label:c+' survive 1000',data:cks.map(k=>({x:k.eval.step,y:k.eval.cases[c].curve['1000']??0})),borderColor:PAL[i],pointRadius:3}))
-    .concat(cases.map((c,i)=>({label:c+' survive 100',data:cks.map(k=>({x:k.eval.step,y:k.eval.cases[c].curve['100']??0})),borderColor:PAL[i]+'77',borderDash:[4,3],pointRadius:2})))},options:baseOpts(false,1)});
-  // best
-  const longest=hz[hz.length-1]; let best=null;
-  for(const r of M){if(!best||r['prog'+longest]>best['prog'+longest])best=r}
+  $('longCard').style.display=cks.length>1?'':'none';
+  chart('cLong',{type:'line',data:{datasets:cases.map((c,i)=>line(c,cks.map(k=>({x:k.eval.step,y:k.eval.cases[c].curve['1000']??0})),PAL[i],{pointRadius:3}))},options:opts(false,1)});
+  const longest=hz.at(-1); let bm=null;
+  for(const r of M){if(!bm||r['prog'+longest]>bm['prog'+longest])bm=r}
   const bc=DATA.ckpts.find(c=>c.name==='nca_best.pt');
-  let bh=best?`step <b>${best.step}</b>: ${Math.round(best['prog'+longest]*100)}% of programs still correct after ${longest} instructions (in-run eval).`:'no eval yet';
-  if(bc&&bc.eval){bh+='<br>1000-instruction test: '+Object.entries(bc.eval.cases).map(([c,v])=>`${c}: ${Math.round((v.curve['1000']??0)*100)}% (${v.survivors_all_zero} of ${v.survivors} survivors all-zero)`).join(' · ')}
-  if(bc) bh+=` <button onclick="openView('${RUN}','nca_best','long')">watch long run</button> <button onclick="openView('${RUN}','nca_best','steps')">watch steps</button>`;
+  let bh=bm?`step <b>${bm.step}</b>${bm.t&&T0?` (${hm(bm.t-T0)} in)`:''}: ${pct(bm['prog'+longest])} of 8-instruction programs (4 reg x 4 bit) still correct after ${longest} instructions.`:'no validation yet';
+  if(bc&&bc.eval)bh+=`<br>1000 instructions: `+Object.entries(bc.eval.cases).map(([c,v])=>`${c} ${pct(v.curve['1000'])}`+(v.survivors?` (${v.survivors_all_zero}/${v.survivors} all-zero)`:'')).join(' · ');
   $('best').innerHTML=bh;
-  // checkpoints
-  let t='<tr><th>checkpoint</th><th>saved</th>'+cases.map(c=>`<th>${c} @100</th><th>${c} @1000</th>`).join('')+'<th></th></tr>';
-  for(const c of [...DATA.ckpts].reverse()){
-    const st=c.name.replace('.pt','');
-    t+=`<tr><td>${st}</td><td>${fmt(c.mtime)}</td>`+cases.map(k=>{const v=c.eval&&c.eval.cases[k];return v?`<td>${Math.round((v.curve['100']??0)*100)}%</td><td>${Math.round((v.curve['1000']??0)*100)}%</td>`:'<td>-</td><td>-</td>'}).join('')
-      +`<td>${c.rendered?`<button onclick="openView('${RUN}','${st}','long')">long</button> <button onclick="openView('${RUN}','${st}','steps')">steps</button>`:'<span class="mute">rendering…</span>'}</td></tr>`}
-  $('ckTable').innerHTML=t;
-  $('rCk').innerHTML=DATA.ckpts.map(c=>`<option>${c.name}</option>`).reverse().join('');
-  $('jobs').innerHTML=(DATA.pending.length?`<div class="mute">queued: ${DATA.pending.length}</div>`:'')+DATA.jobs.map(j=>`<button onclick="openPath('${j.path}','job ${j.id} (${j.kind})')">${j.id} · ${j.kind}</button>`).join(' ');
-  $('updated').textContent='updated '+new Date().toLocaleTimeString();
+  const ren=DATA.ckpts.filter(c=>c.rendered).map(c=>c.name.replace('.pt',''));
+  const order=ren.filter(n=>n==='nca_best').concat(ren.filter(n=>n!=='nca_best').reverse());
+  const lab=n=>{const c=DATA.ckpts.find(c=>c.name===n+'.pt');const e=c&&c.eval;const st=e?'step '+e.step:n;
+    const v=e&&e.cases['4x4']?` · 4x4 ${pct(e.cases['4x4'].curve['1000'])}`:'';return (n==='nca_best'?'best · ':'')+st+v};
+  const sel=$('ckSel'),cur=sel.value;
+  sel.innerHTML=order.map(n=>`<option value="${n}">${lab(n)}</option>`).join('')+DATA.jobs.map(j=>`<option value="job:${j.path}">custom ${j.id.slice(9,15)}</option>`).join('');
+  if(cur&&[...sel.options].some(o=>o.value===cur))sel.value=cur;
+  if(!P.man&&sel.value)openSel();
 }
-async function loadNotes(){const n=await J('/api/notes');$('notes').innerHTML=n.slice().reverse().map(r=>`<div><span class="mute">${fmt(r.t)}</span> ${r.text.replace(/</g,'&lt;')}</div>`).join('')||'<div class="mute">no notes yet</div>'}
 
-// ---- player
-const P={man:null,sheets:[],i:0,playing:true,timer:null,path:''};
-function openView(run,ck,kind){openPath(`/runs/${run}/panel/${ck}/${kind}`,`${ck} · ${kind==='long'?'one frame per instruction':'every NCA step'}`)}
-async function openPath(path,title){
-  const man=await J(path+'/manifest.json'); P.man=man;P.path=path;P.i=0;P.sheets=[];
-  for(let s=0;s<man.sheets;s++){const im=new Image();im.src=`${path}/sheet_${s}.png?v=${Date.now()>>16}`;P.sheets.push(im)}
-  const c=$('pCanvas');c.width=man.fw;c.height=man.fh;$('pScrub').max=man.frames-1;
-  $('pTitle').textContent=`${title} — ${man.instrs}-instruction programs, ${man.regs} registers x ${man.bits} bits, failures at: ${man.fail.map(f=>f??'none').join(', ')}`;
-  $('player').scrollIntoView({behavior:'smooth'}); P.playing=true;$('pPlay').textContent='Pause'; tick();
-}
-function draw(){const m=P.man;if(!m)return;const s=Math.floor(P.i/m.per_sheet),j=P.i%m.per_sheet,im=P.sheets[s];
+const P={man:null,sheets:[],i:0,playing:true,timer:null,path:'',v:0};
+function openSel(){const v=$('ckSel').value;if(!v)return;
+  openPath(v.startsWith('job:')?v.slice(4):`/runs/${RUN}/panel/${v}/${$('kindSel').value}`)}
+async function openPath(path){
+  const man=await J(path+'/manifest.json');P.man=man;P.path=path;P.i=0;P.v=Math.floor(Date.now()/600000);P.sheets=new Array(man.sheets);
+  const c=$('pCanvas');c.width=man.fw;c.height=man.fh;$('pScrub').max=man.frames-1;P.playing=true;$('pPlay').textContent='Pause';tick()}
+function sheet(s){if(!P.man||s>=P.man.sheets)return null;if(!P.sheets[s]){const im=new Image();im.src=`${P.path}/sheet_${s}.png?v=${P.v}`;P.sheets[s]=im}return P.sheets[s]}
+function draw(){const m=P.man;if(!m)return;const s=Math.floor(P.i/m.per_sheet),j=P.i%m.per_sheet,im=sheet(s);sheet(s+1);
   if(!im.complete){im.onload=draw;return}
   $('pCanvas').getContext('2d').drawImage(im,(j%m.cols)*m.fw,Math.floor(j/m.cols)*m.fh,m.fw,m.fh,0,0,m.fw,m.fh);
-  $('pScrub').value=P.i;$('pLabel').textContent=`frame ${P.i+1}/${m.frames}: ${m.labels[P.i]}`}
+  $('pScrub').value=P.i;$('pLabel').textContent=`${m.regs} reg x ${m.bits} bit, ${m.instrs}-instr programs · ${m.labels[P.i]}`}
 function tick(){clearTimeout(P.timer);draw();if(P.playing&&P.man){P.timer=setTimeout(()=>{P.i=(P.i+1)%P.man.frames;tick()},P.man.ms/ +$('pSpeed').value)}}
+function stop(){P.playing=false;$('pPlay').textContent='Play'}
 $('pPlay').onclick=()=>{P.playing=!P.playing;$('pPlay').textContent=P.playing?'Pause':'Play';tick()};
-$('pPrev').onclick=()=>{P.playing=false;$('pPlay').textContent='Play';P.i=Math.max(0,P.i-1);tick()};
-$('pNext').onclick=()=>{P.playing=false;$('pPlay').textContent='Play';P.i=Math.min(P.man.frames-1,P.i+1);tick()};
+$('pPrev').onclick=()=>{stop();P.i=Math.max(0,P.i-1);tick()};
+$('pNext').onclick=()=>{stop();P.i=Math.min(P.man.frames-1,P.i+1);tick()};
 $('pScrub').oninput=e=>{P.i=+e.target.value;draw()};
-
-$('rGo').onclick=async()=>{const r=await J('/api/render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({run:RUN,ckpt:$('rCk').value,kind:$('rKind').value,cycles:+$('rCycles').value,instrs:+$('rInstrs').value,regs:+$('rRegs').value,bits:+$('rBits').value})});
-  $('rMsg').textContent=r.error?r.error:`queued ${r.id}; it appears below when the worker has rendered it`;loadRun()};
-$('noteGo').onclick=async()=>{const t=$('noteText').value.trim();if(!t)return;await J('/api/notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t})});$('noteText').value='';loadNotes()};
-$('runSel').onchange=e=>{RUN=e.target.value;loadRun()};
-async function refresh(){try{await loadRuns();await Promise.all([loadSys(),loadRun(),loadNotes()])}catch(e){console.error(e)}}
+$('pSpeed').oninput=e=>{$('pSpeedV').textContent=e.target.value+'x'};
+$('ckSel').onchange=openSel;$('kindSel').onchange=openSel;
+$('runSel').onchange=e=>{RUN=e.target.value;P.man=null;loadRun()};
+async function refresh(){try{await loadRuns();await Promise.all([loadSys(),loadRun()])}catch(e){console.error(e)}}
 refresh();setInterval(refresh,30000);
 </script>
 </body>
