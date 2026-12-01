@@ -148,7 +148,8 @@ async function openPath(path){
   const man=await J(path+'/manifest.json');if(man.video)throw 'old';P.man=man;P.path=path;P.i=0;P.v=Math.floor(Date.now()/600000);P.sheets=new Array(man.sheets);
   const c=$('pCanvas');c.width=man.fw;c.height=man.fh;setIdx();P.playing=true;$('pPlay').textContent='Pause';tick()}
 function sheet(s){if(!P.man||s>=P.man.sheets)return null;if(!P.sheets[s]){const im=new Image();im.src=`${P.path}/sheet_${s}.png?v=${P.v}`;P.sheets[s]=im}return P.sheets[s]}
-function draw(){const m=P.man;if(!m)return;const f=P.idx[P.i];const s=Math.floor(f/m.per_sheet),j=f%m.per_sheet,im=sheet(s);sheet(s+1);sheet(s+2);
+function draw(){const m=P.man;if(!m)return;const f=P.idx[P.i];const s=Math.floor(f/m.per_sheet),j=f%m.per_sheet,im=sheet(s);
+  for(let k=1;k<=8;k++){const g=P.idx[(P.i+k)%P.idx.length];sheet(Math.floor(g/m.per_sheet))}   // fetch ahead in the current mode
   if(!im.complete){im.onload=draw;return}
   const cols=m.cols||8;$('pCanvas').getContext('2d').drawImage(im,(j%cols)*m.fw,Math.floor(j/cols)*m.fh,m.fw,m.fh,0,0,m.fw,m.fh);
   $('pScrub').value=P.i;$('pLabel').textContent=`${m.regs} reg x ${m.bits} bit, ${m.instrs}-instr programs · ${m.labels[f]}`}
