@@ -241,10 +241,10 @@ def process(run, ck, job=None):
     base = run / "panel" / ck.replace(".pt", "")
     base.mkdir(parents=True, exist_ok=True)
     render(T, nca, K, base / "steps", "steps", 3, a.eval_regs, a.word_bits, a.eval_instrs)     # quick, first
+    render(T, nca, K, base / "long", "long", opt.long_cycles, a.eval_regs, a.word_bits, a.eval_instrs)
     t0 = time.time()
     ev = long_eval(T, nca, K)
     (base / "eval.json").write_text(json.dumps(dict(step=step, cases=ev, seconds=round(time.time() - t0))))
-    render(T, nca, K, base / "long", "long", opt.long_cycles, a.eval_regs, a.word_bits, a.eval_instrs)
     (base / "done.json").write_text(json.dumps(dict(mtime=stamp(run, ck), step=step)))
     prune(run)
 
