@@ -76,7 +76,7 @@ ap.add_argument("--ref-area", type=int, default=0,
                 help="pictures larger than this many px get a proportionally smaller batch (GPU memory)")
 ap.add_argument("--radius", type=int, default=2)
 ap.add_argument("--pitch", type=int, default=6)
-ap.add_argument("--seamless", type=int, default=0,
+ap.add_argument("--seamless", type=int, default=1,
                 help="1: memory is nr * pitch wide, so the horizontal wrap gap equals the register gap")
 ap.add_argument("--instrs", default="3,12", help="program length: min,max (drawn per step)")
 ap.add_argument("--band", type=int, default=2, help="band height, px")
