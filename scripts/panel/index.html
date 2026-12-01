@@ -164,7 +164,8 @@ $('pPlay').onclick=()=>{P.playing=!P.playing;$('pPlay').textContent=P.playing?'P
 $('pPrev').onclick=()=>{stop();P.i=Math.max(0,P.i-1);tick()};
 $('pNext').onclick=()=>{stop();P.i=Math.min(P.idx.length-1,P.i+1);tick()};
 $('pOnly').onchange=()=>{const f=P.idx[P.i];setIdx();P.i=Math.max(0,P.idx.findIndex(x=>x>=f));tick()};
-$('pScrub').oninput=e=>{P.i=+e.target.value;draw()};
+for(const ev of ['pointerdown','touchstart','mousedown'])$('pScrub').addEventListener(ev,()=>{stop();clearTimeout(P.timer)},{passive:true});   // dragging pauses, so playback can't pull the handle
+$('pScrub').oninput=e=>{stop();clearTimeout(P.timer);P.i=+e.target.value;draw()};
 const SPEEDS=[0.25,0.5,0.75,1,2,4];
 $('pSpeed').oninput=e=>{$('pSpeedV').textContent=SPEEDS[+e.target.value]+'x'};
 $('ckSel').onchange=()=>{P.auto=false;openSel()};$('kindSel').onchange=()=>{P.auto=false;openSel()};
