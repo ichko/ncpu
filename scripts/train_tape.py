@@ -172,7 +172,7 @@ ap.add_argument("--warm-regs", type=float, default=0.0,
 ap.add_argument("--warm-cycles", type=int, default=200)
 ap.add_argument("--instrs-set", default="",
                 help="program lengths drawn from this list instead of --instrs min,max")
-ap.add_argument("--local-span", type=int, default=0,
+ap.add_argument("--local-span", type=int, default=2,
                 help="> 0: every instruction's a, b, d lie in span + 1 consecutive registers "
                      "(what a local compiler emits); 0 = anywhere")
 ap.add_argument("--ncc-frac", type=float, default=0.0,
@@ -303,7 +303,10 @@ def geom(n, A, wb=None):
 
 def sample_instr(rng, nr):
     S = args.local_span
-    if S and nr > S:
+    if S and nr > S + 1:
+        if args.seamless:                         # registers form a ring: the window may wrap around
+            c = rng.randrange(nr)
+            return (rng.choice(OPS), *((c + rng.randrange(S + 1)) % nr for _ in range(3)))
         c = rng.randrange(nr - S)
         return (rng.choice(OPS), *(c + rng.randrange(S + 1) for _ in range(3)))
     return (rng.choice(OPS), *(rng.randrange(nr) for _ in range(3)))
