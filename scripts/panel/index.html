@@ -136,7 +136,9 @@ async function loadRun(){
 const P={man:null,sheets:[],i:0,playing:true,timer:null,path:'',v:0,idx:[]};
 // frames shown: all, or (checkbox) the start and the last step of every instruction
 function setIdx(){const m=P.man;if(!m)return;const all=[...Array(m.frames).keys()];
-  P.idx=$('pOnly').checked?all.filter(i=>i===0||/step (\d+)\/\1\b/.test(m.labels[i])):all;
+  const ends=all.filter(i=>i===0||/step (\d+)\/\1\b/.test(m.labels[i]));
+  $('pOnly').disabled=ends.length<2;   // old renders hold only instruction ends already
+  P.idx=$('pOnly').checked&&ends.length>1?ends:all;
   if(P.idx.length<2)P.idx=all;P.i=Math.min(P.i,P.idx.length-1);$('pScrub').max=P.idx.length-1}
 function openSel(){const o=$('ckSel').selectedOptions[0];if(!o)return;const ks=o.dataset.kinds.split(',');
   for(const op of $('kindSel').options)op.disabled=!ks.includes(op.value);
