@@ -161,7 +161,6 @@ class Sheets:
         self.out.rename(self.final)
 
 
-@torch.no_grad()
 def named_runs(T, name):
     """The named program's start states: the last instruction is loaded (and done), instruction 0 is next."""
     tape, starts = PROGRAMS[name]
@@ -193,6 +192,7 @@ def named_eval(T, nca, K, cycles=1000):
     return res
 
 
+@torch.no_grad()
 def render(T, nca, K, out, kind, cycles, nr, wb, n, show=4, seed=0, every=True, runs=None):
     """every: each NCA step is a frame (no skipping); else one frame per instruction. A program's border turns red at the end of
     the first instruction whose result is wrong."""
