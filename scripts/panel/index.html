@@ -56,12 +56,12 @@ canvas#pCanvas{max-width:100%;image-rendering:pixelated;background:#fff;border-r
       <select id="kindSel"><option value="long">100 instructions</option><option value="steps">3 instructions</option></select>
     </div>
     <div class="controls">
-      <button id="pPlay">Pause</button><button id="pPrev">&#9664;</button><button id="pNext">&#9654;</button>
-      <input type="range" id="pScrub" min="0" max="0" value="0">
+      <button id="pPlay" style="width:5em">Pause</button><button id="pPrev">&#9664;</button><button id="pNext">&#9654;</button>
       <label class="mute" style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="pOnly">only after each instruction</label>
-      <span class="mute">speed</span><input type="range" id="pSpeed" min="0.1" max="20" step="0.1" value="1" style="max-width:110px"><span class="mute" id="pSpeedV">1x</span>
+      <span class="mute">speed</span><input type="range" id="pSpeed" min="0" max="8" step="1" value="3" style="width:120px;flex:none"><span class="mute" id="pSpeedV" style="width:3.5em">1x</span>
     </div>
-    <div class="mute" id="pLabel"></div>
+    <input type="range" id="pScrub" min="0" max="0" value="0" style="width:100%;display:block;margin:4px 0">
+    <div class="mute" id="pLabel" style="height:1.5em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums"></div>
     <canvas id="pCanvas" width="10" height="10"></canvas>
   </section>
 </main>
@@ -128,7 +128,9 @@ async function loadRun(){
   const sel=$('ckSel'),cur=sel.value;
   sel.innerHTML=DATA.renders.map(r=>`<option value="/runs/${r.run}/panel/${r.ckpt}" data-kinds="${r.kinds.join(',')}">${r.ckpt==='nca_best'?'best':'step '+(r.step??'?')}${r.acc!=null?' · 4x4 '+pct(r.acc):''}${r.run!==RUN?' (earlier run)':''}</option>`).join('');
   if(cur&&[...sel.options].some(o=>o.value===cur))sel.value=cur;
-  if(!P.man&&sel.value)openSel();
+  // until the user picks something, show the newest 100-instruction rollout (of the best model if there is one)
+  if(P.auto!==false){const opts=[...sel.options];const o=opts.find(o=>o.dataset.kinds.split(',').includes('long'))||opts[0];
+    if(o&&(!P.man||P.autoPath!==o.value)){sel.value=o.value;$('kindSel').value='long';P.autoPath=o.value;openSel()}}
 }
 
 const P={man:null,sheets:[],i:0,playing:true,timer:null,path:'',v:0,idx:[]};
@@ -148,15 +150,16 @@ function draw(){const m=P.man;if(!m)return;const f=P.idx[P.i];const s=Math.floor
   if(!im.complete){im.onload=draw;return}
   const cols=m.cols||8;$('pCanvas').getContext('2d').drawImage(im,(j%cols)*m.fw,Math.floor(j/cols)*m.fh,m.fw,m.fh,0,0,m.fw,m.fh);
   $('pScrub').value=P.i;$('pLabel').textContent=`${m.regs} reg x ${m.bits} bit, ${m.instrs}-instr programs · ${m.labels[f]}`}
-function tick(){clearTimeout(P.timer);draw();if(P.playing&&P.man){P.timer=setTimeout(()=>{P.i=(P.i+1)%P.idx.length;tick()},(P.man.ms||40)/ +$('pSpeed').value)}}
+function tick(){clearTimeout(P.timer);draw();if(P.playing&&P.man){P.timer=setTimeout(()=>{P.i=(P.i+1)%P.idx.length;tick()},(P.man.ms||40)/SPEEDS[+$('pSpeed').value])}}
 function stop(){P.playing=false;$('pPlay').textContent='Play'}
 $('pPlay').onclick=()=>{P.playing=!P.playing;$('pPlay').textContent=P.playing?'Pause':'Play';tick()};
 $('pPrev').onclick=()=>{stop();P.i=Math.max(0,P.i-1);tick()};
 $('pNext').onclick=()=>{stop();P.i=Math.min(P.idx.length-1,P.i+1);tick()};
 $('pOnly').onchange=()=>{const f=P.idx[P.i];setIdx();P.i=Math.max(0,P.idx.findIndex(x=>x>=f));tick()};
 $('pScrub').oninput=e=>{P.i=+e.target.value;draw()};
-$('pSpeed').oninput=e=>{$('pSpeedV').textContent=e.target.value+'x'};
-$('ckSel').onchange=openSel;$('kindSel').onchange=openSel;
+const SPEEDS=[0.1,0.25,0.5,1,2,4,8,16,32];
+$('pSpeed').oninput=e=>{$('pSpeedV').textContent=SPEEDS[+e.target.value]+'x'};
+$('ckSel').onchange=()=>{P.auto=false;openSel()};$('kindSel').onchange=()=>{P.auto=false;openSel()};
 $('runSel').onchange=e=>{RUN=e.target.value;P.man=null;loadRun()};
 async function refresh(){try{await loadRuns();await loadRun();await loadSys()}catch(e){console.error(e)}}
 refresh();setInterval(refresh,30000);
