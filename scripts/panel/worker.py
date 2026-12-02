@@ -229,6 +229,11 @@ def render(T, nca, K, out, kind, cycles, nr, wb, n, show=4, seed=0, every=True, 
     sh.close(dict(kind=kind, regs=nr, bits=wb, instrs=n, cycles=cycles, fail=fail, every=every, ms=40 if every else 80))
 
 
+def last_frame(nca, x, K, chunk=16):
+    """The state after K steps, run in chunks of programs (same result, less GPU memory)."""
+    return torch.cat([nca(x[i:i + chunk], K)[:, -1] for i in range(0, len(x), chunk)])
+
+
 @torch.no_grad()
 def long_eval(T, nca, K):
     res = {}
@@ -245,7 +250,7 @@ def long_eval(T, nca, K):
         curve, dcurve = {}, {}
         for c in range(1, opt.eval_cycles + 1):
             runs, _, _, _ = T["cycle_targets"](runs)
-            x = nca(x, K)[:, -1]
+            x = last_frame(nca, x, K)
             alive &= (T["decode"](runs, x[:, 0]) == T["want_bits"](runs)).flatten(1).all(1)
             if c in marks or c == opt.eval_cycles:          # live programs only; dead ones separately
                 lv = alive[~dead] if dead.any() else alive
