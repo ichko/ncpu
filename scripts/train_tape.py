@@ -56,13 +56,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from ncpu.nca import NeuralCA  # noqa: E402
 from ncpu.program import BIT0, BIT1, TileLayoutV8, apply_op  # noqa: E402
 
-OPS = ("SUB", "SUBLEQ")
+# --isa v17: the opcode is (sign of the d mark, 3 extra band channels at the d column, values 0/1);
+# SUB and SUBLEQ keep their v15 encoding (extra channels 0), so a v15 model starts where it was.
+ISA = {
+    "v15": {"SUB": (1, 0, 0, 0), "SUBLEQ": (-1, 0, 0, 0)},
+    "v17": {"SUB": (1, 0, 0, 0), "SUBLEQ": (-1, 0, 0, 0), "ADD": (1, 1, 0, 0), "CMOV": (-1, 1, 0, 0),
+            "AND": (1, 0, 1, 0), "OR": (-1, 0, 1, 0), "XOR": (1, 1, 1, 0), "XOR3": (-1, 1, 1, 0),
+            "SHL": (1, 0, 0, 1), "SHR": (-1, 0, 0, 1), "MAJ": (1, 1, 0, 1)},
+}
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--steps", type=int, default=2_000_000)
 ap.add_argument("--device", default="cuda")
 ap.add_argument("--seed", type=int, default=0)
 ap.add_argument("--tag", default="tape")
+ap.add_argument("--isa", default="v15", choices=sorted(ISA),
+                help="v15: SUB, SUBLEQ; v17: + ADD AND OR XOR SHL SHR CMOV XOR3 MAJ (3 more band channels)")
 # screen
 ap.add_argument("--regs", default="4,4", help="registers: min,max (drawn per step)")
 ap.add_argument("--word-bits", type=int, default=4, help="bits per register (evaluation, and training without --bits)")
@@ -74,6 +83,7 @@ ap.add_argument("--live-frac", type=float, default=0.0,
 ap.add_argument("--live-horizon", type=int, default=64, help="instructions simulated to call a training program live")
 ap.add_argument("--ref-area", type=int, default=0,
                 help="pictures larger than this many px get a proportionally smaller batch (GPU memory)")
+ap.add_argument("--min-batch", type=int, default=2, help="smallest batch --ref-area may shrink to")
 ap.add_argument("--radius", type=int, default=2)
 ap.add_argument("--pitch", type=int, default=6)
 ap.add_argument("--seamless", type=int, default=1,
@@ -208,6 +218,9 @@ ap.add_argument("--ckpt-every", type=int, default=10000)
 args = ap.parse_args()
 
 DEV = args.device
+OPS = tuple(ISA[args.isa])
+OPC = 3 if args.isa == "v17" else 0                   # extra opcode channels
+VIS = 4 + OPC                                         # visible: memory + band channels 1 .. VIS-1
 torch.manual_seed(args.seed)
 rng = random.Random(args.seed)
 EVAL_CYCLES = [int(c) for c in args.eval_cycles.split(",") if c.strip()]
@@ -407,7 +420,9 @@ def execute(run):
 
 def cols(ins):
     op, a, b, d = ins
-    return [(0, a, 1.0), (1, b, 1.0), (2, d, BIT0 if op == "SUBLEQ" else BIT1)]
+    sign, *code = ISA[args.isa][op]
+    return [(0, a, 1.0), (1, b, 1.0), (2, d, BIT0 if sign < 0 else BIT1)] + \
+        [(3 + i, d, 1.0) for i, v in enumerate(code) if v]
 
 
 def memory(run):
@@ -423,7 +438,7 @@ def instr_channels(run):
     (5 px wide = exactly the bit squares)."""
     g = run["g"]
     L = lay(run["nr"])
-    out = np.zeros((3, g.H, L.W), np.float32)
+    out = np.zeros((VIS - 1, g.H, L.W), np.float32)
     for k, i in run["ring"].items():
         y = g.slot_row(i)
         for ch, reg, v in cols(run["tape"][k]):
@@ -439,7 +454,7 @@ def start_state(runs):
     x = np.zeros((len(runs), C, runs[0]["g"].H, lay(runs[0]["nr"]).W), np.float32)
     for i, run in enumerate(runs):
         x[i, 0] = memory(run)
-        x[i, 1:4] = instr_channels(run)
+        x[i, 1:VIS] = instr_channels(run)
         if args.clock:
             x[i, C - 2] = 1.0
     return torch.from_numpy(x).to(DEV)
@@ -487,8 +502,8 @@ def landed(x_load, x_end, t_load, t_tape, runs):
     """Memory exactly right at the end of execute, and every instruction pixel (bands
     and stamp) within 0.5 of its target at both checkpoints."""
     mem_ok = (decode(runs, x_end[:, 0]) == want_bits(runs)).flatten(1).all(1)
-    load_ok = (x_load[:, 1:4] - t_load).abs().amax(dim=(1, 2, 3)) < 0.5
-    tape_ok = (x_end[:, 1:4] - t_tape).abs().amax(dim=(1, 2, 3)) < 0.5
+    load_ok = (x_load[:, 1:VIS] - t_load).abs().amax(dim=(1, 2, 3)) < 0.5
+    tape_ok = (x_end[:, 1:VIS] - t_tape).abs().amax(dim=(1, 2, 3)) < 0.5
     return (mem_ok & load_ok & tape_ok).tolist()
 
 
@@ -572,7 +587,7 @@ def batch_for(n, nr=0, exact=False, wb=None):
     ref = args.batch_ref_regs
     if ref and nr > ref:
         bs = bs * (args.pitch * ref + 7) / (args.pitch * nr + 7)   # W ~ pitch * regs
-    return bs if exact else max(2, round(bs))
+    return bs if exact else max(args.min_batch, round(bs))
 
 
 def draw_n(rng):
@@ -610,6 +625,19 @@ root = Path(__file__).resolve().parent.parent
 if args.init_from:
     sd = torch.load(root / args.init_from, map_location=DEV, weights_only=False)["nca"]
     own = nca.state_dict()
+    c_old = sd["rule.rule.2.weight"].shape[0]
+    if OPC and c_old == C - OPC:                  # a v15 model: insert the opcode channels at 4 .. VIS-1
+        new = [c if c < 4 else c + OPC for c in range(c_old)]                # old channel -> new
+        w0, w2 = sd["rule.rule.0.weight"], sd["rule.rule.2.weight"]
+        k = w0.shape[1] // c_old                  # perception features per channel
+        W0 = torch.zeros(w0.shape[0], C * k, *w0.shape[2:], device=w0.device)
+        W2 = torch.zeros(C, *w2.shape[1:], device=w2.device)
+        for c, n_ in enumerate(new):              # new channels: zero in and out, so step 0 is the old model
+            W0[:, n_ * k:(n_ + 1) * k] = w0[:, c * k:(c + 1) * k]
+            W2[n_] = w2[c]
+        sd["rule.rule.0.weight"], sd["rule.rule.2.weight"] = W0, W2
+        sd = {kk: v for kk, v in sd.items() if not kk.startswith(("perception.", "gaussian_noise.", "read_only"))}
+        print(f"inserted {OPC} opcode channels: {c_old} -> {C}")
     for k, v in sd.items():                       # more channels than the checkpoint: the new ones go
         if k in own and own[k].shape != v.shape:  # last, their weights start at zero (old dynamics kept)
             # new hidden units: random input weights (else they never get a gradient),
@@ -666,14 +694,14 @@ def train_cycle(x, runs, nc=None):
     nca.gaussian_noise.std, nca.gaussian_noise.prob = args.step_noise, 1.0
     if args.boundary_noise:
         x = x.clone()
-        x[:, 4:] = x[:, 4:] + torch.randn_like(x[:, 4:]) * noise_std(x, args.boundary_noise)
+        x[:, VIS:] = x[:, VIS:] + torch.randn_like(x[:, VIS:]) * noise_std(x, args.boundary_noise)
     if args.visible_noise:
         x = x.clone()
         x[:, :1] = x[:, :1] + torch.randn_like(x[:, :1]) * noise_std(x, args.visible_noise)
     tape_noise = args.visible_noise if args.tape_noise < 0 else args.tape_noise
     if tape_noise:
         x = x.clone()
-        x[:, 1:4] = x[:, 1:4] + torch.randn_like(x[:, 1:4]) * noise_std(x, tape_noise)
+        x[:, 1:VIS] = x[:, 1:VIS] + torch.randn_like(x[:, 1:VIS]) * noise_std(x, tape_noise)
     ll = ml = tl = 0.0
     ok = [True] * len(runs)
     mem_ok = torch.ones(len(runs), dtype=torch.bool, device=DEV)
@@ -687,15 +715,15 @@ def train_cycle(x, runs, nc=None):
         fl = scored(seq, args.load_steps, args.tail)
         fe = scored(seq, K, args.tail)
         ft = seq[:, args.load_steps:K + 1] if args.tape_hold else fe
-        li = tape_err(fl[:, :, 1:4], t_load[:, None]) * args.load_weight
+        li = tape_err(fl[:, :, 1:VIS], t_load[:, None]) * args.load_weight
         lm = per_sample(fe[:, :, 0], t_mem[:, None])
-        lt = tape_err(ft[:, :, 1:4], t_tape[:, None]) * args.tape_weight
+        lt = tape_err(ft[:, :, 1:VIS], t_tape[:, None]) * args.tape_weight
         if args.time_free:                   # or: still the state before this cycle (one cycle late)
             p_mem = torch.from_numpy(np.stack([memory(r) for r in before])).to(DEV)
             p_tape = torch.from_numpy(np.stack([instr_channels(r) for r in before])).to(DEV)
-            li0 = tape_err(fl[:, :, 1:4], p_tape[:, None]) * args.load_weight
+            li0 = tape_err(fl[:, :, 1:VIS], p_tape[:, None]) * args.load_weight
             lm0 = per_sample(fe[:, :, 0], p_mem[:, None])
-            lt0 = tape_err(ft[:, :, 1:4], p_tape[:, None]) * args.tape_weight
+            lt0 = tape_err(ft[:, :, 1:VIS], p_tape[:, None]) * args.tape_weight
             lag = ((li0 + lm0 + lt0) < (li + lm + lt)).detach() & ~lagged
             li, lm, lt = torch.where(lag, li0, li), torch.where(lag, lm0, lm), torch.where(lag, lt0, lt)
             sel = lag[:, None, None, None]
@@ -738,14 +766,14 @@ def damage(x, runs, rng):
             y = g.slot_row(run["ring"][k])
             ys = slice(y, y + args.band)
             f = rng.uniform(0.2, 0.8)
-            x[i, 1:4, ys] *= f                                       # fade
+            x[i, 1:VIS, ys] *= f                                       # fade
             for ch, reg, v in cols(run["tape"][k]):
                 for r in range(run["nr"]):
                     if r != reg and rng.random() < 0.5:              # ghost, weaker than the band
                         cx = L.col_x[r]
                         x[i, 1 + ch, ys, cx - L.r:cx + L.r + 1] += rng.uniform(-0.5, 0.5) * f * abs(v)
-            x[i, 1:4, ys] += torch.randn_like(x[i, 1:4, ys]) * 0.05     # speckle
-            x[i, 4:, ys] += torch.randn_like(x[i, 4:, ys]) * 0.1        # hidden
+            x[i, 1:VIS, ys] += torch.randn_like(x[i, 1:VIS, ys]) * 0.05     # speckle
+            x[i, VIS:, ys] += torch.randn_like(x[i, VIS:, ys]) * 0.1        # hidden
     return x
 
 

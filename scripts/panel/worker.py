@@ -34,7 +34,7 @@ import torch
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
-from ncpu.tape_programs import PROGRAMS  # noqa: E402
+from ncpu.tape_programs import PROGRAMS, programs  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNS = ROOT / "runs"
@@ -46,7 +46,7 @@ ap.add_argument("--runs", type=int, default=1, help="newest runs to watch")
 ap.add_argument("--long-cycles", type=int, default=100)
 ap.add_argument("--eval-cycles", type=int, default=1000)
 ap.add_argument("--eval-batch", type=int, default=64)
-ap.add_argument("--eval-cases", default="4x4,8x4,4x6,2x4", help="registers x bits")
+ap.add_argument("--eval-cases", default="", help="registers x bits (default: 4x4,8x4,4x6,2x4; 8-bit runs 4x8,8x8,16x8,32x8)")
 ap.add_argument("--eval-instrs", type=int, default=8)
 ap.add_argument("--scale", type=int, default=4)
 ap.add_argument("--device", default="cuda")
@@ -163,9 +163,10 @@ class Sheets:
 
 def named_runs(T, name):
     """The named program's start states: the last instruction is loaded (and done), instruction 0 is next."""
-    tape, starts = PROGRAMS[name]
+    wb = T["args"].word_bits
+    tape, starts = programs(wb)[name]
     n = len(tape)
-    g = T["geom"](n, n - 1 - min(T["args"].below, n - 1), 4)
+    g = T["geom"](n, n - 1 - min(T["args"].below, n - 1), wb)
     j = n - 1
     ring = {(j + m) % n: (g.head - (m - 1)) % g.N for m in range(1, n)}
     return [dict(g=g, nr=4, tape=list(tape), ring=ring, inmem=j, regs=tuple(r), dead=False) for r in starts]
@@ -232,7 +233,8 @@ def render(T, nca, K, out, kind, cycles, nr, wb, n, show=4, seed=0, every=True, 
 def long_eval(T, nca, K):
     res = {}
     marks = [1, 10, 100, 1000]
-    for case in opt.eval_cases.split(","):
+    cases = opt.eval_cases or ("4x8,8x8,16x8,32x8" if T["args"].word_bits == 8 else "4x4,8x4,4x6,2x4")
+    for case in cases.split(","):
         nr, wb = (int(v) for v in case.split("x"))
         rng = random.Random(7)
         runs = [T["fresh_run"](opt.eval_instrs, nr, rng, kind="random", wb=wb, horizon=opt.eval_cycles)
@@ -282,7 +284,8 @@ def process(run, ck, job=None):
     base.mkdir(parents=True, exist_ok=True)
     render(T, nca, K, base / "steps", "steps", 3, a.eval_regs, a.word_bits, a.eval_instrs)     # quick, first
     render(T, nca, K, base / "long", "long", opt.long_cycles, a.eval_regs, a.word_bits, a.eval_instrs)
-    render(T, nca, K, base / "fib", "fib", opt.long_cycles, 4, 4, len(PROGRAMS["fib"][0]), runs=named_runs(T, "fib"))
+    render(T, nca, K, base / "fib", "fib", opt.long_cycles, 4, a.word_bits, len(PROGRAMS["fib"][0]),
+           runs=named_runs(T, "fib"))
     t0 = time.time()
     ev = long_eval(T, nca, K)
     progs = named_eval(T, nca, K)

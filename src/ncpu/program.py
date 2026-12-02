@@ -73,6 +73,18 @@ def apply_op(op, a, b, dst_old, word_bits):
         return a
     if op == "NOP":                        # no selectors painted at all: pure copy-through
         return dst_old
+    if op == "OR":
+        return a | b
+    if op == "SHL":                        # logical shift left by one
+        return (a << 1) & mask
+    if op == "SHR":                        # logical shift right by one
+        return a >> 1
+    if op == "CMOV":                       # d <- b if a < 0 (sign bit of a set)
+        return b if a >> (word_bits - 1) & 1 else dst_old
+    if op == "XOR3":                       # full-adder sum, d is the third input
+        return a ^ b ^ dst_old
+    if op == "MAJ":                        # full-adder carry, d is the third input
+        return (a & b) | (a & dst_old) | (b & dst_old)
     if op == "SUBLEQ":                     # conditional write: keep A-B only if it is <= 0
         r = (a - b) & mask
         signed = r - (1 << word_bits) if r & (1 << (word_bits - 1)) else r

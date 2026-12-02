@@ -125,9 +125,9 @@ async function loadRun(){
   $('evalCard').style.display=M.length>1?'':'none';
   chart('cEval',{type:'line',data:{datasets:hz.map((h,i)=>line(h+' instr',M.map(r=>({x:r.step,y:r['prog'+h]})),PAL[i%PAL.length],{pointRadius:2}))},options:opts(false,1)});
   const cks=DATA.evals.map(e=>({eval:e}));
-  const cases=cks.length?Object.keys(cks[0].eval.cases):[];
+  const cases=[...new Set(cks.flatMap(k=>Object.keys(k.eval.cases||{})))];
   $('longCard').style.display=cks.length>1?'':'none';
-  chart('cLong',{type:'line',data:{datasets:cases.map((c,i)=>line(c,cks.map(k=>({x:k.eval.step,y:k.eval.cases[c].curve['1000']??0})),PAL[i],{pointRadius:3}))},options:opts(false,1)});
+  chart('cLong',{type:'line',data:{datasets:cases.map((c,i)=>line(c,cks.filter(k=>k.eval.cases?.[c]).map(k=>({x:k.eval.step,y:k.eval.cases[c].curve['1000']??0})),PAL[i],{pointRadius:3}))},options:opts(false,1)});
   const longest=hz.at(-1); let bm=null;
   for(const r of M){if(!bm||r['prog'+longest]>bm['prog'+longest])bm=r}
   const bc=DATA.ckpts.find(c=>c.name==='nca_best.pt');
@@ -138,7 +138,7 @@ async function loadRun(){
   $('best').innerHTML=bh;
   const sel=$('ckSel'),cur=sel.value;
   const ago=t=>{const m=Math.round((Date.now()/1000-t)/60);return m<60?m+' min ago':Math.floor(m/60)+'h '+(m%60)+'m ago'};
-  sel.innerHTML=DATA.renders.map(r=>`<option value="/runs/${r.run}/panel/${r.ckpt}" data-kinds="${r.kinds.join(',')}">${r.ckpt==='nca_best'?'best (step '+(r.step??'?')+')':'step '+(r.step??'?')} · ${ago(r.saved)}${r.acc!=null?' · 4x4 '+pct(r.acc):''}${r.run!==RUN?' (earlier run)':''}</option>`).join('');
+  sel.innerHTML=DATA.renders.map(r=>`<option value="/runs/${r.run}/panel/${r.ckpt}" data-kinds="${r.kinds.join(',')}">${r.ckpt==='nca_best'?'best (step '+(r.step??'?')+')':'step '+(r.step??'?')} · ${ago(r.saved)}${r.acc!=null?' · '+r.acc_case+' '+pct(r.acc):''}${r.run!==RUN?' (earlier run)':''}</option>`).join('');
   if(cur&&[...sel.options].some(o=>o.value===cur))sel.value=cur;
   // until the user picks something, show the newest 100-instruction rollout (of the best model if there is one)
   if(P.auto!==false){const opts=[...sel.options];const o=opts.find(o=>o.dataset.kinds.split(',').includes('long'))||opts[0];
