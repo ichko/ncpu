@@ -63,6 +63,8 @@ ISA = {
     "v17": {"SUB": (1, 0, 0, 0), "SUBLEQ": (-1, 0, 0, 0), "ADD": (1, 1, 0, 0), "CMOV": (-1, 1, 0, 0),
             "AND": (1, 0, 1, 0), "OR": (-1, 0, 1, 0), "XOR": (1, 1, 1, 0), "XOR3": (-1, 1, 1, 0),
             "SHL": (1, 0, 0, 1), "SHR": (-1, 0, 0, 1), "MAJ": (1, 1, 0, 1)},
+    # v17s: the small set, each new op reads only its own bit or the neighbouring one
+    "v17s": {"SUB": (1, 0, 0), "SUBLEQ": (-1, 0, 0), "AND": (1, 1, 0), "XOR": (-1, 1, 0), "SHR": (1, 0, 1)},
 }
 
 ap = argparse.ArgumentParser()
@@ -71,7 +73,8 @@ ap.add_argument("--device", default="cuda")
 ap.add_argument("--seed", type=int, default=0)
 ap.add_argument("--tag", default="tape")
 ap.add_argument("--isa", default="v15", choices=sorted(ISA),
-                help="v15: SUB, SUBLEQ; v17: + ADD AND OR XOR SHL SHR CMOV XOR3 MAJ (3 more band channels)")
+                help="v15: SUB, SUBLEQ; v17: + ADD AND OR XOR SHL SHR CMOV XOR3 MAJ (3 more band channels); "
+                     "v17s: + AND XOR SHR (2 more band channels)")
 # screen
 ap.add_argument("--regs", default="4,4", help="registers: min,max (drawn per step)")
 ap.add_argument("--word-bits", type=int, default=4, help="bits per register (evaluation, and training without --bits)")
@@ -219,7 +222,7 @@ args = ap.parse_args()
 
 DEV = args.device
 OPS = tuple(ISA[args.isa])
-OPC = 3 if args.isa == "v17" else 0                   # extra opcode channels
+OPC = len(next(iter(ISA[args.isa].values()))) - 1     # extra opcode channels
 VIS = 4 + OPC                                         # visible: memory + band channels 1 .. VIS-1
 torch.manual_seed(args.seed)
 rng = random.Random(args.seed)
