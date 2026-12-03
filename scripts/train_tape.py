@@ -59,7 +59,7 @@ from ncpu.program import BIT0, BIT1, TileLayoutV8, apply_op  # noqa: E402
 # --isa v17: the opcode is (sign of the d mark, 3 extra band channels at the d column, values 0/1);
 # SUB and SUBLEQ keep their v15 encoding (extra channels 0), so a v15 model starts where it was.
 ISA = {
-    "v15": {"SUB": (1, 0, 0, 0), "SUBLEQ": (-1, 0, 0, 0)},
+    "v15": {"SUB": (1,), "SUBLEQ": (-1,)},
     "v17": {"SUB": (1, 0, 0, 0), "SUBLEQ": (-1, 0, 0, 0), "ADD": (1, 1, 0, 0), "CMOV": (-1, 1, 0, 0),
             "AND": (1, 0, 1, 0), "OR": (-1, 0, 1, 0), "XOR": (1, 1, 1, 0), "XOR3": (-1, 1, 1, 0),
             "SHL": (1, 0, 0, 1), "SHR": (-1, 0, 0, 1), "MAJ": (1, 1, 0, 1)},
