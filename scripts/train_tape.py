@@ -55,6 +55,7 @@ from tqdm import tqdm
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from ncpu.nca import NeuralCA  # noqa: E402
+from ncpu.nca_utils import GaussianNoise  # noqa: E402
 from ncpu.program import BIT0, BIT1, TileLayoutV8, apply_op  # noqa: E402
 
 # --isa v17: the opcode is (sign of the d mark, 3 extra band channels at the d column, values 0/1);
@@ -101,6 +102,9 @@ ap.add_argument("--channels", type=int, default=16)
 ap.add_argument("--hidden", type=int, default=256)
 ap.add_argument("--kernel", type=int, default=7)
 ap.add_argument("--fire-rate", type=float, default=0.5)
+ap.add_argument("--zero-init", type=int, default=0,
+                help="1: the rule's last layer starts at zero (the state stands still at step 0; from "
+                     "scratch, a random rule saturates long rollouts and the gradient explodes)")
 ap.add_argument("--init-from", default="runs/STAMP_20261018_101454_v12_s1/nca_latest.pt",
                 help="warm start (v12 already computes under a stamp); '' = from scratch")
 # cycle
@@ -179,6 +183,15 @@ ap.add_argument("--repair", type=float, default=0.0,
                      "ghost ink in other register columns, speckle, hidden noise); the targets stay "
                      "clean, so the model has to restore them. The right register stays strongest")
 ap.add_argument("--repair-bands", default="1,3", help="bands damaged per sample: min,max")
+ap.add_argument("--speckle", default="",
+                help="p,a: before every training step each pixel of each channel gets, with probability p, "
+                     "a kick uniform in [-a, a] (random places and times; a < 1 never flips a bit)")
+ap.add_argument("--mem-wear", type=float, default=0.0,
+                help="fraction of each batch whose memory gets 1-4 bit squares faded to 30-80%% "
+                     "(sign kept, so still readable); the target is the full-strength value")
+ap.add_argument("--deep-noise", type=int, default=0,
+                help="1: deep advances run with step noise and speckle, so pool states carry wear "
+                     "(evaluation still runs clean)")
 ap.add_argument("--mean-fire", type=int, default=0,
                 help="1: no stochastic fire; every cell applies fire_rate * delta every step "
                      "(the same mean update, deterministic)")
@@ -628,7 +641,7 @@ def apply_fire(nca, cfg):
 # ── model ───────────────────────────────────────────────────────────────────
 
 nca = NeuralCA(channels=C, hidden_channels=args.hidden, fire_rate=args.fire_rate,
-               alive_threshold=0, zero_initialization=False, kernel_size=args.kernel,
+               alive_threshold=0, zero_initialization=bool(args.zero_init), kernel_size=args.kernel,
                perception="static_sobel", padding_type="circular", read_only_dims=[],
                state_bound=10.0).to(DEV)
 root = Path(__file__).resolve().parent.parent
@@ -658,6 +671,33 @@ if args.init_from:
             print("widened", k, tuple(v.shape), "->", tuple(w.shape))
     print("warm start:", args.init_from, nca.load_state_dict(sd, strict=False))
 apply_fire(nca, vars(args))
+SPECKLE = tuple(float(v) for v in args.speckle.split(",")) if args.speckle else (0.0, 0.0)
+
+
+class StepNoise(GaussianNoise):
+    """Gaussian step noise plus sparse speckle kicks (same buffers, so checkpoints load anywhere)."""
+
+    speckle = (0.0, 0.0)
+
+    def forward(self, x):
+        x = super().forward(x)
+        p, a = self.speckle
+        if p > 0 and a > 0:
+            hit = torch.rand_like(x) < p
+            x = x + hit * (torch.rand_like(x) * 2 - 1) * a
+        return x
+
+
+_gn = StepNoise(C).to(DEV)
+_gn.load_state_dict(nca.gaussian_noise.state_dict())
+nca.gaussian_noise = _gn
+
+
+def set_noise(on):
+    nca.gaussian_noise.std, nca.gaussian_noise.prob = (args.step_noise, 1.0) if on else (0.0, 0.0)
+    nca.gaussian_noise.speckle = SPECKLE if on else (0.0, 0.0)
+
+
 nca.noise_first = True        # step noise before each update: scored frames are the rule's own output
 opt = torch.optim.Adam(nca.parameters(), lr=args.lr)
 
@@ -701,7 +741,7 @@ def clock_err(seq):
 def train_cycle(x, runs, nc=None):
     """``nc`` (default ``--cycles``) cycles in one graph, every checkpoint scored; landed only if every
     cycle landed. Also returns per-op stats of the batch for the log."""
-    nca.gaussian_noise.std, nca.gaussian_noise.prob = args.step_noise, 1.0
+    set_noise(True)
     if args.boundary_noise:
         x = x.clone()
         x[:, VIS:] = x[:, VIS:] + torch.randn_like(x[:, VIS:]) * noise_std(x, args.boundary_noise)
@@ -756,7 +796,7 @@ def train_cycle(x, runs, nc=None):
             st[op]["instr"].append(float(li[i] + lt[i])); st[op]["mem"].append(float(lm[i]))
             st[op]["bit"].append(float(hit[i, d].float().mean())); st[op]["reg"].append(float(hit[i, d].all()))
         x = seq[:, -1]
-    nca.gaussian_noise.std = 0.0                     # eval and deep advances run clean
+    set_noise(False)                                 # eval runs clean (deep advances: --deep-noise)
     ll, ml, tl = ll / nc, ml / nc, tl / nc
     loss = ll + ml + tl
     loss.backward()
@@ -788,6 +828,20 @@ def damage(x, runs, rng):
                         x[i, 1 + ch, ys, cx - L.r:cx + L.r + 1] += rng.uniform(-0.5, 0.5) * f * abs(v)
             x[i, 1:VIS, ys] += torch.randn_like(x[i, 1:VIS, ys]) * 0.05     # speckle
             x[i, VIS:, ys] += torch.randn_like(x[i, VIS:, ys]) * 0.1        # hidden
+    return x
+
+
+def wear(x, runs, rng):
+    """--mem-wear: fade a few memory bit squares (sign kept); the model must restore them."""
+    x = x.clone()
+    for i, run in enumerate(runs):
+        if rng.random() >= args.mem_wear:
+            continue
+        g, L = run["g"], lay(run["nr"], run["g"].wb)
+        for _ in range(rng.randint(1, 4)):
+            c, b = rng.randrange(run["nr"]), rng.randrange(g.wb)
+            y, xx = g.off + L.row_y[b], L.col_x[c]
+            x[i, 0, y - L.r:y + L.r + 1, xx - L.r:xx + L.r + 1] *= rng.uniform(0.3, 0.8)
     return x
 
 
@@ -845,10 +899,12 @@ def deep_advance(rng):
     x, runs, depth = pool_draw(key, batch_for(key[0], key[1], wb=key[2]), rng)
     d = rng.randint(*DEEP)
     alive = torch.ones(len(runs), dtype=torch.bool, device=DEV)
+    set_noise(bool(args.deep_noise))
     for _ in range(d):
         runs, _, _, _ = cycle_targets(runs)
         x = nca(x, K)[:, -1]
         alive &= (decode(runs, x[:, 0]) == want_bits(runs)).flatten(1).all(1)
+    set_noise(False)
     keep = alive.tolist()
     k = pool_push(key, x, runs, depth, keep, adv=d)
     deep_log.update(n=deep_log["n"] + 1, kept=k,
@@ -916,6 +972,8 @@ for step in bar:
 
     if args.repair:
         x = damage(x, runs, rng)
+    if args.mem_wear:
+        x = wear(x, runs, rng)
     if args.desync:
         x = desync(x, rng)
     opt.zero_grad(set_to_none=True)
