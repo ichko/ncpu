@@ -49,6 +49,7 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.nn.functional as F
+import torch.utils.checkpoint
 from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
@@ -107,6 +108,12 @@ ap.add_argument("--load-steps", type=int, default=20)
 ap.add_argument("--exec-steps", type=int, default=20)
 ap.add_argument("--tail", type=int, default=1,
                 help="frames scored at each checkpoint, ending at it (1 = the checkpoint only)")
+ap.add_argument("--exec-tail", type=int, default=0,
+                help="memory scored on the last this many execute frames (0 = --tail): the result "
+                     "must arrive early and then hold still")
+ap.add_argument("--grad-ckpt", type=int, default=0,
+                help="1: recompute each cycle's rollout in the backward pass (memory ~ one cycle, "
+                     "so --cycles can be 20+)")
 ap.add_argument("--load-weight", type=float, default=1.0)
 ap.add_argument("--tape-weight", type=float, default=1.0)
 ap.add_argument("--cycles", type=int, default=3,
@@ -714,18 +721,22 @@ def train_cycle(x, runs, nc=None):
     for _ in range(nc):
         before = runs
         runs, t_load, t_mem, t_tape = cycle_targets(runs)
-        seq = nca(x, K)                      # (B, K+1, C, H, W)
+        if args.grad_ckpt:
+            seq = torch.utils.checkpoint.checkpoint(nca, x, K, use_reentrant=False)
+        else:
+            seq = nca(x, K)                  # (B, K+1, C, H, W)
         fl = scored(seq, args.load_steps, args.tail)
         fe = scored(seq, K, args.tail)
+        fm = scored(seq, K, args.exec_tail) if args.exec_tail else fe
         ft = seq[:, args.load_steps:K + 1] if args.tape_hold else fe
         li = tape_err(fl[:, :, 1:VIS], t_load[:, None]) * args.load_weight
-        lm = per_sample(fe[:, :, 0], t_mem[:, None])
+        lm = per_sample(fm[:, :, 0], t_mem[:, None])
         lt = tape_err(ft[:, :, 1:VIS], t_tape[:, None]) * args.tape_weight
         if args.time_free:                   # or: still the state before this cycle (one cycle late)
             p_mem = torch.from_numpy(np.stack([memory(r) for r in before])).to(DEV)
             p_tape = torch.from_numpy(np.stack([instr_channels(r) for r in before])).to(DEV)
             li0 = tape_err(fl[:, :, 1:VIS], p_tape[:, None]) * args.load_weight
-            lm0 = per_sample(fe[:, :, 0], p_mem[:, None])
+            lm0 = per_sample(fm[:, :, 0], p_mem[:, None])
             lt0 = tape_err(ft[:, :, 1:VIS], p_tape[:, None]) * args.tape_weight
             lag = ((li0 + lm0 + lt0) < (li + lm + lt)).detach() & ~lagged
             li, lm, lt = torch.where(lag, li0, li), torch.where(lag, lm0, lm), torch.where(lag, lt0, lt)
