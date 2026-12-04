@@ -115,6 +115,9 @@ ap.add_argument("--tail", type=int, default=1,
 ap.add_argument("--exec-tail", type=int, default=0,
                 help="memory scored on the last this many execute frames (0 = --tail): the result "
                      "must arrive early and then hold still")
+ap.add_argument("--compile", type=int, default=0,
+                help="1: torch.compile one NCA step (noise, rule, random fire, clip fused); tiny pictures "
+                     "are launch-bound, so this is ~1.7x faster")
 ap.add_argument("--grad-ckpt", type=int, default=0,
                 help="1: recompute each cycle's rollout in the backward pass (memory ~ one cycle, "
                      "so --cycles can be 20+)")
@@ -698,6 +701,34 @@ def set_noise(on):
     nca.gaussian_noise.speckle = SPECKLE if on else (0.0, 0.0)
 
 
+if args.compile:
+    assert not args.mean_fire and nca.noise_first is not None
+    _gn.mask.fill_(1.0)                               # no read-only channels in this script
+
+    def _step(x, std, p, a, fire, bound):
+        if std > 0:
+            x = torch.clamp(x + torch.randn_like(x) * std, -10.0, 10.0)
+        if p > 0:
+            x = x + (torch.rand_like(x) < p) * (torch.rand_like(x) * 2 - 1) * a
+        d = nca.rule(nca.perception(x))
+        if fire < 1.0:
+            d = d * (torch.rand(x.shape[0], 1, x.shape[2], x.shape[3], device=x.device) < fire).to(x.dtype)
+        return torch.clamp(x + d, -bound, bound)
+
+    _cstep = torch.compile(_step, dynamic=True)
+
+    def _fast_forward(x, steps):
+        g = nca.gaussian_noise
+        std = g.std if g.prob > 0 else 0.0
+        p, a = g.speckle
+        seq = [x]
+        for _ in range(steps):
+            x = _cstep(x, float(std), float(p), float(a), float(args.fire_rate), float(nca.state_bound))
+            seq.append(x)
+        return torch.stack(seq, 1)
+
+    assert not nca.soft_bound and not nca.learnable_initial_state
+    nca.forward = _fast_forward
 nca.noise_first = True        # step noise before each update: scored frames are the rule's own output
 opt = torch.optim.Adam(nca.parameters(), lr=args.lr)
 
@@ -796,10 +827,10 @@ def train_cycle(x, runs, nc=None):
             st[op]["instr"].append(float(li[i] + lt[i])); st[op]["mem"].append(float(lm[i]))
             st[op]["bit"].append(float(hit[i, d].float().mean())); st[op]["reg"].append(float(hit[i, d].all()))
         x = seq[:, -1]
-    set_noise(False)                                 # eval runs clean (deep advances: --deep-noise)
     ll, ml, tl = ll / nc, ml / nc, tl / nc
     loss = ll + ml + tl
-    loss.backward()
+    loss.backward()                                  # --grad-ckpt recomputes here: noise must still be on
+    set_noise(False)                                 # eval runs clean (deep advances: --deep-noise)
     ops = {f"{k}_{op.lower()}": round(float(np.mean(v)), 6) for op in OPS for k, v in st[op].items() if v}
     ops["batch_mem_ok"] = round(float(mem_ok.float().mean()), 3)
     keep = mem_ok.tolist() if args.pool_gate == 2 else ok
