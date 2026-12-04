@@ -180,7 +180,7 @@ $('pSpeed').oninput=e=>{$('pSpeedV').textContent=SPEEDS[+e.target.value]+'x'};
 $('ckSel').onchange=()=>{P.auto=false;openSel()};$('kindSel').onchange=()=>{P.auto=false;openSel()};
 $('runSel').onchange=e=>{window.PICKED=e.target.value;RUN=e.target.value;window.SHOWN=RUN;P.man=null;loadRun()};
 async function refresh(){try{await loadRuns();await loadRun();await loadSys()}catch(e){console.error(e)}}
-refresh();setInterval(refresh,30000);
+refresh();setInterval(refresh,30000);setInterval(()=>loadRun().catch(console.error),3000);   // loss curves live
 </script>
 </body>
 </html>

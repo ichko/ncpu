@@ -52,7 +52,7 @@ def read_jsonl(p, every=1, keys=None):
 
 
 def runs():
-    rs = sorted((p for p in RUNS.glob("TAPE_*") if (p / "metrics.jsonl").exists()),
+    rs = sorted((p for p in RUNS.glob("TAPE_*") if (p / "metrics.jsonl").exists() or (p / "train.jsonl").exists()),
                 key=lambda p: p.stat().st_mtime, reverse=True)
     out = []
     for p in rs[:40]:

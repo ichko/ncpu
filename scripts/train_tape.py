@@ -234,7 +234,7 @@ ap.add_argument("--pool-gate", type=int, default=1,
                 help="0 keep every state; 1 keep only states that landed exactly (memory and "
                      "every tape pixel); 2 keep states whose memory is right, drifted tape or not")
 # bookkeeping
-ap.add_argument("--log-every", type=int, default=10)
+ap.add_argument("--log-every", type=int, default=1)
 ap.add_argument("--eval-every", type=int, default=2500)
 ap.add_argument("--eval-batch", type=int, default=32)
 ap.add_argument("--eval-cycles", default="1,2,4,8,16,32")
@@ -1023,8 +1023,7 @@ for step in bar:
             "tape": round(tl, 6), "grad_norm": round(gn, 4), "n": n, "nr": nr, "wb": wb, "nc": nc, "bs": bs, "from_pool": bool(drawn),
             "mean_depth": round(float(np.mean(depth)), 2), "deep_kept": deep_log["kept"], "batch_ok": round(float(np.mean(ok)), 3),
             "pool": sum(len(p) for p in _pool.values()), "pushed": pushed, **ops}) + "\n")
-        if step % (args.log_every * 20) == 0:
-            tlog.flush()
+        tlog.flush()                                 # the panel plots the loss live
 
     if step % args.eval_every == 0:
         if ema is not None:                          # evaluate the averaged weights
