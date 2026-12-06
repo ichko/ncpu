@@ -312,8 +312,7 @@ for step in bar:
             "from_pool": bool(drawn), "mean_depth": round(float(np.mean(depth)), 2),
             "batch_ok": round(float(np.mean(ok)), 3),
             "pool": len(_pool), "pushed": pushed}) + "\n")
-        if step % (args.log_every * 20) == 0:
-            tlog.flush()
+        tlog.flush()                                  # live loss curves in the panel
 
     if step % args.eval_every == 0:
         rec = {"step": step, "loss": round(loss, 6), "pool": len(_pool),
