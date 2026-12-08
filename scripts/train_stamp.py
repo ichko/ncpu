@@ -90,6 +90,19 @@ ap.add_argument("--pool-gate", type=int, default=1,
 ap.add_argument("--pool-max-depth", type=int, default=0,
                 help="drop pooled states deeper than this many cycles (0 = unlimited)")
 # bookkeeping
+ap.add_argument("--regs-max", type=int, default=0,
+                help="if set, every step draws a memory width in [--regs, --regs-max] (one width per batch)")
+ap.add_argument("--span", type=int, default=0,
+                help="if set, a/b/dst of every instruction lie within span+1 neighbouring registers")
+ap.add_argument("--long-eval-regs", type=int, default=0, help="memory width of the long test (0 = --regs)")
+ap.add_argument("--deep-every", type=int, default=0,
+                help="every N steps, advance pooled states by many instructions without grad and "
+                     "pool the ones that come out exact (the plain pool only reaches depth ~2)")
+ap.add_argument("--deep-min", type=int, default=10)
+ap.add_argument("--deep-max", type=int, default=100)
+ap.add_argument("--long-eval-every", type=int, default=0,
+                help="every N steps, run --long-eval-n random instructions and log the first error")
+ap.add_argument("--long-eval-n", type=int, default=1000)
 ap.add_argument("--log-every", type=int, default=10)
 ap.add_argument("--eval-every", type=int, default=2500)
 ap.add_argument("--eval-batch", type=int, default=64)
@@ -102,8 +115,20 @@ torch.manual_seed(args.seed)
 rng = random.Random(args.seed)
 EVAL_CYCLES = [int(c) for c in args.eval_cycles.split(",") if c.strip()]
 
-L = TileLayoutV8(n_regs=args.regs, word_bits=args.word_bits, r=args.radius, pitch=args.pitch)
-C, H, W = args.channels, L.H, L.W
+_layouts = {}
+
+
+def set_width(nr):
+    """Switch the memory width; L, H, W and NR are module globals every helper reads."""
+    global L, H, W, NR
+    if nr not in _layouts:
+        _layouts[nr] = TileLayoutV8(n_regs=nr, word_bits=args.word_bits, r=args.radius, pitch=args.pitch)
+    L, NR = _layouts[nr], nr
+    H, W = L.H, L.W
+
+
+C = args.channels
+set_width(args.regs)
 
 root = Path(__file__).resolve().parent.parent
 run_dir = root / "runs" / f"STAMP_{time.strftime('%Y%m%d_%H%M%S')}_{args.tag}_s{args.seed}"
@@ -137,7 +162,11 @@ def sample_instr(regs, rng):
         return Instr("NOP", 0, 0, 0)
     for _ in range(16):
         op = rng.choice(list(OPS))
-        a, b, dst = (rng.randrange(args.regs) for _ in range(3))
+        if args.span and NR > args.span + 1:
+            lo = rng.randrange(NR - args.span)
+            a, b, dst = (lo + rng.randrange(args.span + 1) for _ in range(3))
+        else:
+            a, b, dst = (rng.randrange(NR) for _ in range(3))
         if op != "SUBLEQ" or a == b or not args.balance_subleq:
             return Instr(op, a, b, dst)
         r = (regs[a] - regs[b]) & ((1 << args.word_bits) - 1)
@@ -156,7 +185,7 @@ _stamp_cache = {}
 
 
 def stamp_of(ins):
-    key = (ins.op, ins.a, ins.b, ins.dst)
+    key = (NR, ins.op, ins.a, ins.b, ins.dst)
     if key not in _stamp_cache:
         _stamp_cache[key] = L.mask_channels(ins)
     return _stamp_cache[key]
@@ -174,7 +203,7 @@ def stamp(x, instrs):
 
 def fresh_batch(bs, rng):
     """t=0: memory painted, stamp painted, everything else zero."""
-    regs = [tuple(rng.randint(0, (1 << args.word_bits) - 1) for _ in range(args.regs))
+    regs = [tuple(rng.randint(0, (1 << args.word_bits) - 1) for _ in range(NR))
             for _ in range(bs)]
     x = np.zeros((bs, C, H, W), np.float32)
     for i, r in enumerate(regs):
@@ -207,7 +236,7 @@ def pool_push(x_end, regs_next, depth, ok):
             continue                                  # GATE: broken states poison the pool
         if args.pool_max_depth and depth[i] + 1 > args.pool_max_depth:
             continue
-        _pool.append((xs[i], regs_next[i], depth[i] + 1))
+        _pool.append((xs[i], regs_next[i], depth[i] + 1, NR))
         n += 1
     if len(_pool) > args.pool_size:
         del _pool[: len(_pool) - args.pool_size]      # FIFO: keep the freshest states
@@ -215,9 +244,10 @@ def pool_push(x_end, regs_next, depth, ok):
 
 
 def pool_draw(bs, rng):
-    if len(_pool) < bs:
+    same = [e for e in _pool if e[3] == NR]
+    if len(same) < bs:
         return None
-    ent = [_pool[rng.randrange(len(_pool))] for _ in range(bs)]
+    ent = [same[rng.randrange(len(same))] for _ in range(bs)]
     x = torch.from_numpy(np.stack([e[0] for e in ent])).to(DEV)
     return x, [e[1] for e in ent], [e[2] for e in ent]
 
@@ -262,6 +292,15 @@ def evaluate(cycles, bs):
     and ask for exact memory at every boundary. Nothing in training ever rolls out
     more than one cycle, so this is the only metric that says whether the boundary
     really is canonical."""
+    keep = NR
+    set_width(args.regs)
+    try:
+        return _evaluate(cycles, bs)
+    finally:
+        set_width(keep)
+
+
+def _evaluate(cycles, bs):
     erng = random.Random(991 + cycles)
     x, regs, _ = fresh_batch(bs, erng)
     exact = np.ones(bs, bool)
@@ -284,13 +323,72 @@ def evaluate(cycles, bs):
                 per_cycle=[round(p[0], 3) for p in per])
 
 
+@torch.no_grad()
+def run_instrs(x, regs, n, rng, noise):
+    for _ in range(n):
+        instrs = [sample_instr(r, rng) for r in regs]
+        regs = [after(regs[i], instrs[i]) for i in range(len(regs))]
+        x = stamp(x, instrs)
+        if noise and args.boundary_noise:
+            x[:, 4:] += torch.randn_like(x[:, 4:]) * args.boundary_noise
+        x = nca(x, args.k_cycle)[:, -1]
+    return x, regs
+
+
+def deep_advance(rng):
+    """Push pooled states hundreds of instructions deep: run them on without grad
+    (same noise as training) and pool only those that come out exact."""
+    drawn = pool_draw(args.batch_size, rng)
+    if not drawn:
+        return 0, 0
+    x, regs, depth = drawn
+    n = rng.randint(args.deep_min, args.deep_max)
+    x, regs = run_instrs(x, regs, n, rng, True)
+    ok = correct(x, regs)
+    return pool_push(x, regs, [d + n - 1 for d in depth], ok), n
+
+
+@torch.no_grad()
+def long_eval(n, bs):
+    """First wrong boundary per run over ``n`` random instructions from a fresh start."""
+    keep = NR
+    set_width(args.long_eval_regs or args.regs)
+    try:
+        return _long_eval(n, bs)
+    finally:
+        set_width(keep)
+
+
+def _long_eval(n, bs):
+    erng = random.Random(4242)
+    x, regs, _ = fresh_batch(bs, erng)
+    first = [None] * bs
+    for c in range(n):
+        x, regs = run_instrs(x, regs, 1, erng, False)
+        d = x[:, 0].cpu().numpy()
+        for i, r in enumerate(regs):
+            if first[i] is None:
+                want = np.array([[int(ch) for ch in format(v, f"0{args.word_bits}b")] for v in r])
+                if not (L.decode_bits(d[i]) == want).all():
+                    first[i] = c + 1
+        if all(f is not None for f in first):
+            break
+    f = [n + 1 if v is None else v for v in first]
+    return dict(long_survive=round(float(np.mean([v is None for v in first])), 4),
+                long_median=float(np.median(f)), long_first=sorted(f))
+
+
 # ── loop ────────────────────────────────────────────────────────────────────
 
 tlog = (run_dir / "train.jsonl").open("a")
 elog = (run_dir / "metrics.jsonl").open("a")
 best = -1.0
+best_long = -1.0
+deep_pushed = deep_n = 0
 bar = tqdm(range(args.steps), dynamic_ncols=True)
 for step in bar:
+    if args.regs_max:
+        set_width(rng.randint(args.regs, args.regs_max))
     drawn = pool_draw(args.batch_size, rng) if rng.random() < args.pool_frac else None
     x, regs, depth = drawn if drawn else fresh_batch(args.batch_size, rng)
     instrs = [sample_instr(r, rng) for r in regs]
@@ -307,6 +405,8 @@ for step in bar:
         opt.zero_grad(set_to_none=True)               # non-finite gradient: skip, never zero-scale (v20 froze for 800k steps)
     ok = correct(x_end, regs_next)
     pushed = pool_push(x_end, regs_next, depth, ok)
+    if args.deep_every and step % args.deep_every == 0:
+        deep_pushed, deep_n = deep_advance(rng)
 
     if step % args.log_every == 0:
         tlog.write(json.dumps({
@@ -314,7 +414,10 @@ for step in bar:
             "data": round(dl, 6), "mask": round(ml, 6), "hid": round(hl, 6),
             "from_pool": bool(drawn), "mean_depth": round(float(np.mean(depth)), 2),
             "batch_ok": round(float(np.mean(ok)), 3),
-            "pool": len(_pool), "pushed": pushed}) + "\n")
+            "pool": len(_pool), "pushed": pushed,
+            "pool_depth": round(float(np.mean([e[2] for e in _pool])), 1) if _pool else 0.0,
+            "pool_depth_max": max((e[2] for e in _pool), default=0),
+            "deep_pushed": deep_pushed, "deep_n": deep_n, "nr": NR}) + "\n")
         tlog.flush()                                  # live loss curves in the panel
 
     if step % args.eval_every == 0:
@@ -328,6 +431,14 @@ for step in bar:
                 rec["resid"] = round(r["resid"], 5); rec["hid"] = round(r["hid"], 5)
             if c == max(EVAL_CYCLES):
                 rec["per_cycle"] = r["per_cycle"]
+        if args.long_eval_every and step % args.long_eval_every == 0:
+            lr_ = long_eval(args.long_eval_n, args.eval_batch)
+            rec.update(lr_)
+            lscore = lr_["long_survive"] * 1e6 + lr_["long_median"]
+            if lscore > best_long:
+                best_long = lscore
+                torch.save({"nca": nca.state_dict(), "step": step, "config": vars(args), **lr_},
+                           run_dir / "nca_best_long.pt")
         score = float(np.mean([rec[f"cyc{c}"] for c in EVAL_CYCLES]))
         rec["score"] = round(score, 4)
         elog.write(json.dumps(rec) + "\n"); elog.flush()
