@@ -301,7 +301,10 @@ for step in bar:
     loss, dl, ml, hl, x_end = train_cycle(x, instrs, tg_d)
     gn = torch.nn.utils.clip_grad_norm_(nca.parameters(),
                                         args.grad_clip or float("inf")).item()
-    opt.step()
+    if np.isfinite(gn):
+        opt.step()
+    else:
+        opt.zero_grad(set_to_none=True)               # non-finite gradient: skip, never zero-scale (v20 froze for 800k steps)
     ok = correct(x_end, regs_next)
     pushed = pool_push(x_end, regs_next, depth, ok)
 
