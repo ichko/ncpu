@@ -95,6 +95,8 @@ ap.add_argument("--regs-max", type=int, default=0,
 ap.add_argument("--span", type=int, default=0,
                 help="if set, a/b/dst of every instruction lie within span+1 neighbouring registers")
 ap.add_argument("--long-eval-regs", type=int, default=0, help="memory width of the long test (0 = --regs)")
+ap.add_argument("--ema", type=float, default=0.0,
+                help="EMA decay of the weights; tests and checkpoints use the EMA copy (0 = off)")
 ap.add_argument("--deep-every", type=int, default=0,
                 help="every N steps, advance pooled states by many instructions without grad and "
                      "pool the ones that come out exact (the plain pool only reaches depth ~2)")
@@ -148,6 +150,13 @@ if args.init_from:
         sd = {k: v for k, v in sd.items() if k not in bad}
     print("warm start:", args.init_from, nca.load_state_dict(sd, strict=False))
 opt = torch.optim.Adam(nca.parameters(), lr=args.lr)
+if args.ema:
+    import copy
+    ema = copy.deepcopy(nca).eval()
+    for q in ema.parameters():
+        q.requires_grad_(False)
+else:
+    ema = nca                                         # tests and checkpoints read this
 print(f"run {run_dir.name}: screen {H}x{W}, K {args.k_cycle}, tail {args.tail}, "
       f"params {sum(p.numel() for p in nca.parameters()):,}")
 
@@ -309,7 +318,7 @@ def _evaluate(cycles, bs):
         instrs = [sample_instr(regs[i], erng) for i in range(bs)]
         regs = [after(regs[i], instrs[i]) for i in range(bs)]
         x = stamp(x, instrs)
-        x = nca(x, args.k_cycle)[:, -1]
+        x = ema(x, args.k_cycle)[:, -1]
         d = x[:, 0].cpu().numpy()
         bits = []
         for i, r in enumerate(regs):
@@ -324,14 +333,15 @@ def _evaluate(cycles, bs):
 
 
 @torch.no_grad()
-def run_instrs(x, regs, n, rng, noise):
+def run_instrs(x, regs, n, rng, noise, net=None):
+    net = net or nca
     for _ in range(n):
         instrs = [sample_instr(r, rng) for r in regs]
         regs = [after(regs[i], instrs[i]) for i in range(len(regs))]
         x = stamp(x, instrs)
         if noise and args.boundary_noise:
             x[:, 4:] += torch.randn_like(x[:, 4:]) * args.boundary_noise
-        x = nca(x, args.k_cycle)[:, -1]
+        x = net(x, args.k_cycle)[:, -1]
     return x, regs
 
 
@@ -364,7 +374,7 @@ def _long_eval(n, bs):
     x, regs, _ = fresh_batch(bs, erng)
     first = [None] * bs
     for c in range(n):
-        x, regs = run_instrs(x, regs, 1, erng, False)
+        x, regs = run_instrs(x, regs, 1, erng, False, ema)
         d = x[:, 0].cpu().numpy()
         for i, r in enumerate(regs):
             if first[i] is None:
@@ -401,6 +411,10 @@ for step in bar:
                                         args.grad_clip or float("inf")).item()
     if np.isfinite(gn):
         opt.step()
+        if args.ema:
+            with torch.no_grad():
+                for qe, q in zip(ema.parameters(), nca.parameters()):
+                    qe.lerp_(q, 1 - args.ema)
     else:
         opt.zero_grad(set_to_none=True)               # non-finite gradient: skip, never zero-scale (v20 froze for 800k steps)
     ok = correct(x_end, regs_next)
@@ -437,23 +451,23 @@ for step in bar:
             lscore = lr_["long_survive"] * 1e6 + lr_["long_median"]
             if lscore > best_long:
                 best_long = lscore
-                torch.save({"nca": nca.state_dict(), "step": step, "config": vars(args), **lr_},
+                torch.save({"nca": ema.state_dict(), "raw": nca.state_dict(), "step": step, "config": vars(args), **lr_},
                            run_dir / "nca_best_long.pt")
         score = float(np.mean([rec[f"cyc{c}"] for c in EVAL_CYCLES]))
         rec["score"] = round(score, 4)
         elog.write(json.dumps(rec) + "\n"); elog.flush()
-        torch.save({"nca": nca.state_dict(), "step": step, "config": vars(args)},
+        torch.save({"nca": ema.state_dict(), "raw": nca.state_dict(), "step": step, "config": vars(args)},
                    run_dir / "nca_latest.pt")
         if score > best:
             best = score
-            torch.save({"nca": nca.state_dict(), "step": step, "config": vars(args)},
+            torch.save({"nca": ema.state_dict(), "raw": nca.state_dict(), "step": step, "config": vars(args)},
                        run_dir / "nca_best.pt")
         bar.set_description(f"loss {loss:.4f} pool {len(_pool)}/{rec['pool_depth']:.1f} "
                             + " ".join(f"c{c}:{rec[f'cyc{c}']:.2f}" for c in EVAL_CYCLES))
 
     if args.ckpt_every and step % args.ckpt_every == 0:
-        torch.save({"nca": nca.state_dict(), "step": step, "config": vars(args)},
+        torch.save({"nca": ema.state_dict(), "raw": nca.state_dict(), "step": step, "config": vars(args)},
                    run_dir / f"nca_{step:07d}.pt")
-torch.save({"nca": nca.state_dict(), "step": args.steps, "config": vars(args)},
+torch.save({"nca": ema.state_dict(), "raw": nca.state_dict(), "step": args.steps, "config": vars(args)},
            run_dir / "nca_last.pt")
 print("done:", run_dir)
