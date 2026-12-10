@@ -55,6 +55,8 @@ ap.add_argument("--regs", type=int, default=4)
 ap.add_argument("--word-bits", type=int, default=4)
 ap.add_argument("--radius", type=int, default=2)
 ap.add_argument("--pitch", type=int, default=6)
+ap.add_argument("--margin", type=int, default=None,
+                help="instruction rectangle margin around the bit squares (default radius+1; 0 for 1 px bits with no spacing)")
 # model (defaults = the v8 ALU that reached 99.5% exact on one instruction)
 ap.add_argument("--channels", type=int, default=16)
 ap.add_argument("--hidden", type=int, default=256)
@@ -124,7 +126,7 @@ def set_width(nr):
     """Switch the memory width; L, H, W and NR are module globals every helper reads."""
     global L, H, W, NR
     if nr not in _layouts:
-        _layouts[nr] = TileLayoutV8(n_regs=nr, word_bits=args.word_bits, r=args.radius, pitch=args.pitch)
+        _layouts[nr] = TileLayoutV8(n_regs=nr, word_bits=args.word_bits, r=args.radius, pitch=args.pitch, margin=args.margin)
     L, NR = _layouts[nr], nr
     H, W = L.H, L.W
 

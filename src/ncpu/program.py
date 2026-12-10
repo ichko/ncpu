@@ -1375,12 +1375,13 @@ class TileLayoutV8:
     MASKS = ("A", "B", "R")
     ISA = ("SUB", "SUBLEQ", "NOP")
 
-    def __init__(self, n_regs=4, word_bits=4, r=2, pitch=8, pad=6, unknown="pixel", shape="square"):
+    def __init__(self, n_regs=4, word_bits=4, r=2, pitch=8, pad=6, unknown="pixel", shape="square", margin=None):
         """pitch 8 = 5 px squares with 3 px between them; a highlight is the
         squares plus a 1 px margin on every side (7 px), leaving 1 px between
         neighbouring highlights."""
         self.n_regs, self.word_bits, self.r, self.pitch, self.pad = n_regs, word_bits, r, pitch, pad
         self.unknown, self.shape = unknown, shape
+        self.margin = r + 1 if margin is None else margin   # rectangle margin around the squares
         self.n_instr, self.n_stages = 1, 1
         self.col_x = [pad + c * pitch for c in range(n_regs)]
         self.row_y = [pad + b * pitch for b in range(word_bits)]
@@ -1404,7 +1405,7 @@ class TileLayoutV8:
         so rectangles of neighbouring columns never touch (1 px between them)."""
         ys, xs = self._yx
         x = self.col_x[c]
-        m = self.r + 1                                     # squares + 1 px margin, all sides
+        m = self.margin                                    # squares + margin, all sides
         return ((np.abs(xs - x) <= m) & (ys >= self.row_y[0] - m) & (ys <= self.row_y[-1] + m))
 
     # ── painting ────────────────────────────────────────────────────────────
@@ -1466,6 +1467,8 @@ class TileLayoutV8:
 
     def _ring(self, screen, x, y):
         m = self._disc(x, y) & ~self._plus(x, y)
+        if not m.any():                                    # 1 px bits (r=0): read the pixel itself
+            m = self._disc(x, y)
         return float(np.asarray(screen)[m].mean())
 
     def decode_bits(self, screen, i=0):
