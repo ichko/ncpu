@@ -63,6 +63,8 @@ ap.add_argument("--hidden", type=int, default=256)
 ap.add_argument("--kernel", type=int, default=7)
 ap.add_argument("--fire-rate", type=float, default=0.5)
 ap.add_argument("--init-from", default=None, help="warm start, e.g. the v8 ALU checkpoint")
+ap.add_argument("--widen", type=int, default=0,
+                help="1: --init-from a narrower net (fewer channels / hidden units) and grow it function-preservingly")
 # cycle
 ap.add_argument("-K", "--k-cycle", type=int, default=60, help="NCA steps per cycle")
 ap.add_argument("--tail", type=int, default=20,
@@ -147,6 +149,25 @@ if args.init_from:
     sd = torch.load(args.init_from, map_location=DEV, weights_only=False)["nca"]
     own = nca.state_dict()
     bad = [k for k in own if k in sd and own[k].shape != sd[k].shape]
+    if bad and args.widen:
+        # Function-preserving growth: old weights go in the top-left block; old
+        # outputs never read the new channels or the new hidden units (zero blocks),
+        # so the widened rule computes exactly what the old one did. New hidden units
+        # keep their random inputs (zero outputs to old channels); new channels get
+        # small random rows, so gradient reaches every new weight.
+        w0, b0, w2 = sd["rule.rule.0.weight"], sd["rule.rule.0.bias"], sd["rule.rule.2.weight"]
+        h0, c0 = w0.shape[0], w2.shape[0]
+        with torch.no_grad():
+            W0 = own["rule.rule.0.weight"].clone(); W0[:h0] = 0; W0[:h0, : 3 * c0] = w0
+            B0 = own["rule.rule.0.bias"].clone(); B0[:h0] = b0
+            W2 = own["rule.rule.2.weight"].clone() * 0.01; W2[:c0] = 0; W2[:c0, :h0] = w2
+        for k in ("gaussian_noise.mask", "read_only_channels.read_only_mask"):
+            if k in sd and own[k].shape != sd[k].shape:
+                m = own[k].clone(); m[:, :c0] = sd[k]; sd[k] = m
+        sd["rule.rule.0.weight"], sd["rule.rule.0.bias"], sd["rule.rule.2.weight"] = W0, B0, W2
+        sd.pop("perception.all_filters_batch", None)
+        print(f"widened: channels {c0}->{C}, hidden {h0}->{args.hidden}")
+        bad = [k for k in own if k in sd and own[k].shape != sd[k].shape]
     if bad:
         print("shape mismatch, loading what fits:", bad)
         sd = {k: v for k, v in sd.items() if k not in bad}
