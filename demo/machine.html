@@ -12,44 +12,97 @@
          --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
          --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.5 var(--sans)}
-  .page{max-width:980px;margin:0 auto;padding:22px 16px 40px}
-  header h1{margin:0;font-size:16px;font-weight:650;letter-spacing:-.01em}
+  body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 var(--sans)}
+  .page{max-width:1480px;margin:0 auto;padding:12px 14px 24px}
+  header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+  header h1{margin:0;font-size:15px;font-weight:650;letter-spacing:-.01em}
   header h1 span{color:var(--faint);font-weight:500}
-  .lede{margin:3px 0 12px;color:var(--dim);font-size:12.5px;max-width:760px}
+  .lede{color:var(--dim);font-size:12px}
 
-  .bar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:8px}
+  .bar{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:8px 0 6px}
   .seg{display:inline-flex;border:1px solid var(--line2);border-radius:7px;overflow:hidden;background:var(--panel)}
-  .seg button{font:500 11.5px var(--sans);color:var(--dim);background:none;border:0;padding:4px 11px;cursor:pointer}
+  .seg button{font:500 11.5px var(--sans);color:var(--dim);background:none;border:0;padding:3px 10px;cursor:pointer}
   .seg button+button{border-left:1px solid var(--line)}
   .seg button.on{background:var(--ink);color:#fff}
   .lbl{font:600 9.5px var(--sans);letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin-right:5px}
-  #mdesc{font-size:11px;color:var(--dim)}
-  #progs{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 8px}
+  #progs{display:flex;flex-wrap:wrap;gap:4px}
   #progs button{font:500 11.5px var(--sans);color:var(--dim);background:var(--panel);
-                border:1px solid var(--line);border-radius:999px;padding:3px 10px;cursor:pointer}
+                border:1px solid var(--line);border-radius:999px;padding:2px 10px;cursor:pointer}
   #progs button:hover{border-color:var(--line2);color:var(--ink)}
   #progs button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  #desc{margin:0 0 8px;color:var(--dim);font-size:12px}
+  #mdesc{font-size:11px;color:var(--faint)}
 
-  section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:10px}
-  h2{margin:0 0 6px;font:600 9.5px var(--sans);letter-spacing:.09em;text-transform:uppercase;
-     color:var(--faint);display:flex;justify-content:space-between;gap:8px}
+  .main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:10px;align-items:start}
+  .col{display:flex;flex-direction:column;gap:10px;min-width:0}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  h2{margin:0 0 5px;font:600 9.5px var(--sans);letter-spacing:.09em;text-transform:uppercase;
+     color:var(--faint);display:flex;justify-content:space-between;align-items:baseline;gap:8px}
   h2 .r{text-transform:none;letter-spacing:0;font-weight:500;color:var(--dim)}
 
-  /* editor */
-  .top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:10px}
-  .top section{margin-bottom:0}
-  .ed{position:relative;height:300px;border:1px solid var(--line);border-radius:5px;overflow:hidden;background:#fcfbf8}
-  .ed textarea,.ed pre{position:absolute;inset:0;margin:0;padding:6px 8px;font:12px/1.6 var(--mono);
+  /* memory */
+  .stage{position:relative;margin:0 auto;padding-top:46px}
+  .stage.stag{padding-top:62px}
+  .stage.none{padding-top:2px}
+  #grid{display:block;border-radius:3px;image-rendering:pixelated}
+  .pin{position:absolute;top:0;transform:translateX(-50%);text-align:center;font-family:var(--mono);line-height:1.12;white-space:nowrap}
+  .pin .nm{display:block;min-height:11px;font-size:9px;color:var(--faint)}
+  .pin .vl{font-size:13px;font-weight:700}
+  .pin .bt{font-size:7.5px;color:var(--faint);letter-spacing:.4px}
+  .stage.stag .pin .vl{font-size:11px}
+  .stage.stag .pin .bt{display:none}
+  .stage.none .pin{display:none}
+  .pin.unk .vl{color:var(--bad)}
+  .pin.opa .nm,.pin.opa .vl{color:var(--a)} .pin.opb .nm,.pin.opb .vl{color:var(--b)}
+  .pin.wr .nm,.pin.wr .vl{color:var(--rp)} .pin.wr.leq .nm,.pin.wr.leq .vl{color:var(--rm)}
+  #now{margin-top:6px;font-family:var(--mono);font-size:11.5px;display:flex;gap:10px;justify-content:center;align-items:baseline;min-height:18px;flex-wrap:wrap}
+  #now .k{color:var(--faint);font-size:10px}
+  #now .nt{color:var(--dim)}
+  #legend{display:flex;gap:9px;align-items:center;font-size:10px;color:var(--faint);font-family:var(--mono);text-transform:none;letter-spacing:0;font-weight:400}
+  #legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:3px;vertical-align:-1px}
+  #legend i.o{background:none;border:2px solid}
+  #legend .vir{width:60px;height:8px;border-radius:2px;display:inline-block;vertical-align:-1px;margin:0 3px}
+  #phase{font-family:var(--mono);font-size:11px;color:var(--dim);text-transform:none;letter-spacing:0}
+  #phase.inj{color:#fff;background:var(--ink);border-radius:4px;padding:0 6px}
+
+  /* time */
+  canvas.tl{display:block;width:100%;cursor:pointer;border-radius:3px}
+  #tl{height:22px} #strip{height:46px;margin-top:5px}
+  #scrub{width:100%;margin:4px 0 0;accent-color:var(--ink)}
+  #ctl{display:flex;align-items:center;gap:6px;margin-top:3px;font:11px var(--mono);color:var(--dim);flex-wrap:wrap}
+  button.b{font:500 11px var(--sans);background:var(--panel);color:var(--ink);border:1px solid var(--line2);border-radius:5px;padding:2px 9px;cursor:pointer}
+  button.b:hover{border-color:var(--dim)}
+  #fps{width:150px;accent-color:var(--ink)}
+  .sp{color:var(--faint)}
+  #rate b{color:var(--ink);font-weight:600}
+  #rate .slow{color:var(--bad)}
+
+  /* displays */
+  #disp{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;justify-content:center}
+  .scr{text-align:center}
+  .scr canvas{image-rendering:pixelated;border:1px solid var(--line2);background:#f7f6f2}
+  .scr canvas.board{border:0;background:none}
+  .cap{margin-top:3px;font:10px var(--mono);color:var(--faint)}
+  #vars{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;font-family:var(--mono)}
+  .var{display:flex;flex-direction:column;align-items:center;min-width:40px;padding:2px 6px;border-radius:5px}
+  .var .nm{font-size:10px;color:var(--faint)}
+  .var .vl{font-size:17px;font-weight:700}
+  .var .ex{font-size:9px;color:var(--faint)}
+  .var.out{background:#dd7a0612}
+  .var.out .nm{color:var(--rp)}
+  .var.bad .vl{color:var(--bad)}
+  .var.hot .nm{color:var(--ink);font-weight:700}
+
+  /* editor + listing */
+  .ed{position:relative;height:250px;border:1px solid var(--line);border-radius:5px;overflow:hidden;background:#fcfbf8}
+  .ed textarea,.ed pre{position:absolute;inset:0;margin:0;padding:5px 7px;font:11.5px/1.55 var(--mono);
        white-space:pre;overflow:auto;tab-size:2;border:0}
   .ed textarea{background:transparent;color:var(--ink);resize:none;outline:none;caret-color:var(--ink)}
   .ed pre{color:transparent;pointer-events:none}
   .ed pre .on{background:#dd7a0626;box-shadow:inset 2px 0 0 var(--rp)}
-  #cmsg{margin-top:5px;font:11px var(--mono);color:var(--dim);min-height:17px}
+  #cmsg{margin-top:4px;font:10.5px var(--mono);color:var(--dim);min-height:16px}
   #cmsg.err{color:var(--bad)}
-  #desc{margin:0 0 6px;color:var(--dim);font-size:12px}
-
-  #asm{position:relative;height:300px;overflow:auto;font:10.5px/1.6 var(--mono)}
+  #asm{position:relative;height:260px;overflow:auto;font:10.5px/1.6 var(--mono)}
   .ins{display:flex;gap:6px;padding:0 6px;border-left:2px solid transparent;color:var(--faint);white-space:pre;cursor:pointer}
   .ins .n{min-width:30px;text-align:right;color:#c9c5ba}
   .ins .nt{margin-left:auto;padding-left:8px}
@@ -57,54 +110,12 @@
   .ins.on{color:var(--ink);background:#2f5bea12;border-left-color:var(--a)}
   .ins.leq .op{color:var(--rm)} .ins.sb .op{color:var(--rp)}
 
-  /* machine */
-  .stage{position:relative;margin:0 auto;padding-top:54px}
-  #grid{display:block;image-rendering:pixelated;border-radius:3px;border:1px solid var(--line2)}
-  .pin{position:absolute;top:0;transform:translateX(-50%);text-align:center;font-family:var(--mono);line-height:1.12;white-space:nowrap}
-  .pin .nm{display:block;min-height:11px;font-size:9px;color:var(--faint)}
-  .pin .vl{font-size:13px;font-weight:700}
-  .pin .bt{font-size:7.5px;color:var(--faint);letter-spacing:.4px}
-  .pin.unk .vl{color:var(--bad)}
-  .pin.opa .nm{color:var(--a);font-weight:700} .pin.opb .nm{color:var(--b);font-weight:700}
-  .pin.wr .nm{color:var(--rp);font-weight:700} .pin.wr.leq .nm{color:var(--rm)}
-  .stage.tight .pin .bt{display:none}
-  .stage.none .pin{display:none} .stage.none{padding-top:4px}
-  #now{margin-top:8px;font-family:var(--mono);font-size:11.5px;display:flex;gap:10px;justify-content:center;align-items:baseline;min-height:18px}
-  #now .k{color:var(--faint);font-size:10px}
-  #now .nt{color:var(--dim)}
-  #legend{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px;font-size:10px;color:var(--faint);font-family:var(--mono)}
-  #legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:3px;vertical-align:-1px}
-
-  /* displays */
-  #disp{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;justify-content:center}
-  .scr{text-align:center}
-  .scr canvas{image-rendering:pixelated;border:1px solid var(--line2);background:#f7f6f2}
-  .scr canvas.board{border:0;background:none}
-  .cap{margin-top:3px;font:10px var(--mono);color:var(--faint)}
-  #vars{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;font-family:var(--mono)}
-  .var{display:flex;flex-direction:column;align-items:center;min-width:42px;padding:3px 6px;border-radius:5px}
-  .var .nm{font-size:10px;color:var(--faint)}
-  .var .vl{font-size:18px;font-weight:700}
-  .var .ex{font-size:9px;color:var(--faint)}
-  .var.out{background:#dd7a0612}
-  .var.out .nm{color:var(--rp)}
-  .var.bad .vl{color:var(--bad)}
-  .var.hot .nm{color:var(--ink);font-weight:700}
-
-  /* time */
-  #tl{display:block;width:100%;height:20px;cursor:crosshair;border-radius:3px}
-  #scrub{width:100%;margin:6px 0 0;accent-color:var(--ink)}
-  #ctl{display:flex;align-items:center;gap:10px;margin-top:4px;font:11px var(--mono);color:var(--dim);flex-wrap:wrap}
-  button.b{font:500 11px var(--sans);background:var(--panel);color:var(--ink);border:1px solid var(--line2);border-radius:5px;padding:3px 10px;cursor:pointer}
-  button.b:hover{border-color:var(--dim)}
-  #fps{width:120px;accent-color:var(--ink)}
-  .sp{color:var(--faint)}
-
-  #status{margin:10px 2px 0;font:10.5px/1.6 var(--mono);color:var(--faint)}
+  #status{font:10.5px/1.6 var(--mono);color:var(--faint)}
   #status b{color:var(--dim);font-weight:600}
   .okc{color:var(--ok)} .badc{color:var(--bad)}
-  #err{margin-top:10px;color:var(--bad);font:12px var(--mono)}
-  @media (max-width:760px){ .top{grid-template-columns:1fr} }
+  #err{margin:8px 0;color:var(--bad);font:12px var(--mono)}
+  .keys{font:10px var(--mono);color:var(--faint);margin-top:3px}
+  @media (max-width:980px){ .main{grid-template-columns:1fr} }
 </style>
 </head>
 <body>
@@ -118,66 +129,71 @@ window.addEventListener('error', (e) => {
 <div class="page">
   <header>
     <h1>NCA computer <span>· C compiled to a neural cellular automaton</span></h1>
-    <p class="lede">Write C; it compiles to the only two instructions the network knows,
-      <b>SUB</b> and <b>SUBLEQ</b>, and runs live on your GPU. Every pixel of memory below is the
-      network's own state; between instructions we only paint three rectangles that say which registers
-      to read and which one to write.</p>
+    <span class="lede">C compiles to <b>SUB</b> and <b>SUBLEQ</b>; the network runs it live on your GPU.
+      Memory is the network's own state; between instructions we only inject three rectangles: A, B and dst.</span>
   </header>
 
   <div class="bar">
+    <nav id="progs"></nav>
     <span><span class="lbl">model</span><span class="seg" id="models"></span></span>
-    <span><span class="lbl">fire rate</span><span class="seg" id="fires"></span></span>
+    <span><span class="lbl">fire</span><span class="seg" id="fires"></span></span>
     <span id="mdesc"></span>
   </div>
-  <nav id="progs"></nav>
   <p id="desc"></p>
 
-  <div class="top">
-    <section>
-      <h2><span id="srctitle">C source</span> <span class="r" id="srcinfo"></span></h2>
-      <div class="ed"><pre id="hl"></pre><textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div>
-      <div id="cmsg"></div>
-    </section>
-    <section>
-      <h2>compiled <span class="r" id="ncount"></span></h2>
-      <div id="asm"></div>
-    </section>
+  <div class="main">
+    <div class="col">
+      <section>
+        <h2><span>memory <span id="phase"></span></span>
+          <span id="legend">
+            <span>−1<span class="vir" id="virbar"></span>+1</span>
+            <span><i class="o" style="border-color:var(--a)"></i>A</span>
+            <span><i class="o" style="border-color:var(--b)"></i>B</span>
+            <span><i class="o" style="border-color:var(--rp)"></i>dst SUB</span>
+            <span><i class="o" style="border-color:var(--rm)"></i>dst SUBLEQ</span>
+          </span></h2>
+        <div class="stage" id="stage"><canvas id="grid"></canvas></div>
+        <div id="now"></div>
+      </section>
+
+      <section>
+        <h2>time <span class="r" id="pos"></span></h2>
+        <canvas class="tl" id="tl" title="whole run · ticks = instruction injections"></canvas>
+        <canvas class="tl" id="strip" title="nearby instructions · ▼ = injection, dots = NCA steps"></canvas>
+        <input id="scrub" type="range" min="0" max="0" value="0">
+        <div id="ctl">
+          <button class="b" id="play">pause</button>
+          <button class="b" id="pi" title="previous injection (shift ←)">⏮ instr</button>
+          <button class="b" id="ps" title="one NCA step back (←)">◀ step</button>
+          <button class="b" id="ns" title="one NCA step (→)">step ▶</button>
+          <button class="b" id="ni" title="next injection (shift →)">instr ⏭</button>
+          <span class="sp" style="margin-left:8px">speed</span><input id="fps" type="range" min="0" max="100" value="40">
+          <span id="rate"></span>
+          <button class="b" id="rerun" style="margin-left:auto">re-run</button>
+        </div>
+        <div class="keys">space play/pause · ← → one NCA step · shift ← → one instruction · hover the bars to preview, click to jump</div>
+      </section>
+
+      <section id="dispsec">
+        <h2>display <span class="r">read straight out of the network's memory</span></h2>
+        <div id="vars"></div>
+        <div id="disp"></div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section>
+        <h2><span id="srctitle">C source</span> <span class="r" id="srcinfo"></span></h2>
+        <div class="ed"><pre id="hl"></pre><textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div>
+        <div id="cmsg"></div>
+      </section>
+      <section>
+        <h2>compiled <span class="r" id="ncount"></span></h2>
+        <div id="asm"></div>
+      </section>
+      <div id="status">booting…</div>
+    </div>
   </div>
-  <div style="height:10px"></div>
-
-  <section id="dispsec">
-    <h2>display <span class="r">read straight out of the network's memory</span></h2>
-    <div id="vars"></div>
-    <div id="disp"></div>
-  </section>
-
-  <section>
-    <h2>memory <span class="r" id="hint"></span></h2>
-    <div class="stage" id="stage"><canvas id="grid"></canvas></div>
-    <div id="now"></div>
-    <div id="legend">
-      <span><i style="background:var(--a)"></i>A</span>
-      <span><i style="background:var(--b)"></i>B</span>
-      <span><i style="background:var(--rp)"></i>dst · SUB</span>
-      <span><i style="background:var(--rm)"></i>dst · SUBLEQ</span>
-      <span><i style="background:#fff;border:1px solid #ccc"></i>1</span>
-      <span><i style="background:#111"></i>0</span>
-    </div>
-  </section>
-
-  <section>
-    <h2>time <span class="r" id="pos"></span></h2>
-    <canvas id="tl"></canvas>
-    <input id="scrub" type="range" min="0" max="0" value="0">
-    <div id="ctl">
-      <button class="b" id="play">pause</button>
-      <span class="sp">speed</span><input id="fps" type="range" min="0" max="100" value="58">
-      <span id="fpsv"></span>
-      <button class="b" id="rerun" style="margin-left:auto">re-run</button>
-    </div>
-  </section>
-
-  <p id="status">booting…</p>
 </div>
 
 <script type="module">
@@ -190,6 +206,20 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const FPS_MAX = 40000;
 const fpsOf = (v) => Math.max(1, Math.round(Math.pow(FPS_MAX, v / 100)));
+const sliderOf = (f) => Math.round(100 * Math.log(clamp(f, 1, FPS_MAX)) / Math.log(FPS_MAX));
+const DPR = () => window.devicePixelRatio || 1;
+
+// viridis, value in [-1, 1] (same polynomial fit as the training figures)
+const VC = [[0.2777, 0.0054, 0.3341], [0.1051, 1.4046, 1.3846], [-0.3309, 0.2148, 0.0951],
+  [-4.6342, -5.7991, -19.3324], [6.2283, 14.1799, 56.6906], [4.7764, -13.7451, -65.3530],
+  [-5.4355, 4.6459, 26.3124]];
+const VIR = new Uint8ClampedArray(256 * 3);
+for (let i = 0; i < 256; i++) for (let k = 0; k < 3; k++) {
+  const t = i / 255; let s = VC[6][k];
+  for (let j = 5; j >= 0; j--) s = VC[j][k] + t * s;
+  VIR[i * 3 + k] = clamp(s, 0, 1) * 255;
+}
+$('#virbar').style.background = `linear-gradient(90deg,${[0, 64, 128, 192, 255].map((i) => `rgb(${VIR[i * 3]},${VIR[i * 3 + 1]},${VIR[i * 3 + 2]})`).join(',')})`;
 
 try {
   const data = await loadData('data/machine.json');
@@ -198,18 +228,21 @@ try {
   const gpuName = [ai.vendor, ai.architecture || ai.description].filter(Boolean).join(' ') || 'GPU';
   const COL = data.colors;
   const CA = COL.A, CB = COL.B, CRP = COL['R+'], CRM = COL['R-'];
+  const CSS = { a: '#2f5bea', b: '#0e9aa7', rp: '#dd7a06', rm: '#cc2391' };
 
   // ── state ──
   const engines = new Map();               // one per model, kept: a machine may still be compiling for the old one
   const engineFor = (m) => { if (!engines.has(m.id)) engines.set(m.id, new Engine(gpu, m)); return engines.get(m.id); };
   let model = data.models[0], engine = engineFor(model);
   let fire = 1.0;
-  let preset = null, P = null, L = null, N = 0, NI = 0, mach = null, pins = [], scale = 10, img;
+  let preset = null, P = null, L = null, N = 0, NI = 0, mach = null, pins = [], scale = 10, img, rimg;
   let cur = 0, playing = false, fps = fpsOf(+$('#fps').value), acc = 0, prev = performance.now();
   let hover = null, busy = false, disp = null, shown = -1, token = 0;
   let rate = 400, edited = false;
   const cv = $('#grid'), ctx = cv.getContext('2d');
   const off = document.createElement('canvas'), octx = off.getContext('2d');
+  const roff = document.createElement('canvas'), rctx = roff.getContext('2d');
+  const BAND = 50;                          // css px under the memory for the A/B/dst labels
 
   // ── model / fire / preset bars ──
   const PRE = [...PRESETS.map((p) => ({ ...p, kind: 'c' })), ...data.presets];
@@ -252,7 +285,6 @@ try {
     hl.scrollTop = ta.scrollTop;
   }
 
-  // a compiled program -> the shape the machine and the page want
   function fromC(src) {
     const p = compile(src);
     p.trace = trace(p);
@@ -299,10 +331,9 @@ try {
   function setProgram(p) {
     P = p; NI = P.instrs.length;
     $('#ncount').textContent = `${NI.toLocaleString()} instr · ${P.n_regs} × 8-bit registers`;
-    $('#srcinfo').textContent = P.kind === 'c' ? 'edit me — compiles as you type' : '';
-    $("#srctitle").textContent = P.kind === "c" ? "C source" : "source (outline)";
+    $('#srcinfo').textContent = P.kind === 'c' ? 'edit me, it compiles as you type' : '';
+    $('#srctitle').textContent = P.kind === 'c' ? 'C source' : 'source (outline)';
     const asm = $('#asm');
-    // thousands of rows: build them as one string
     asm.innerHTML = P.instrs.map((s, j) =>
       `<div class="ins ${s.op === 'SUBLEQ' ? 'leq' : 'sb'}" data-i="${j}"><span class="n">${j}</span>` +
       `<span class="op">${esc(s.op.padEnd(6))}</span>${esc(s.text.slice(7))}` +
@@ -312,30 +343,45 @@ try {
     start();
   }
 
+  // ── canvas geometry (also on resize) ──
+  function sizeStage() {
+    if (!L) return;
+    const stage = $('#stage');
+    const avail = stage.parentElement.clientWidth - 22;
+    const maxH = Math.max(160, window.innerHeight * 0.32);
+    scale = Math.min(avail / L.W, maxH / L.H, 18);
+    if (scale >= 2) scale = Math.floor(scale);
+    const w = L.W * scale, h = L.H * scale + BAND, r = DPR();
+    cv.style.width = `${w}px`; cv.style.height = `${h}px`;
+    cv.width = Math.round(w * r); cv.height = Math.round(h * r);
+    stage.style.width = `${w}px`;
+    document.querySelectorAll('.pin').forEach((e) => e.remove());
+    const px = scale * model.pitch;
+    const stag = px >= 14 && px < 34;
+    stage.classList.toggle('stag', stag);
+    stage.classList.toggle('none', px < 14);
+    pins = px < 14 ? [] : L.colX.map((cx, c) => {
+      const el = document.createElement('div');
+      el.className = 'pin'; el.style.left = `${(cx + 0.5) * scale}px`;
+      if (stag && c % 2) el.style.top = '24px';
+      const lab = P.labels[c].startsWith('·') ? '' : P.labels[c];
+      el.innerHTML = `<span class="nm">${esc(lab)}</span><div class="vl">·</div><span class="bt"></span>`;
+      stage.appendChild(el);
+      return el;
+    });
+    buildTimeline();
+    if (disp && mach) draw(shown);
+  }
+  window.addEventListener('resize', () => { clearTimeout(sizeStage.t); sizeStage.t = setTimeout(sizeStage, 120); });
+
   async function start() {
     if (!P) return;
     const my = ++token;
     L = new Layout(model, P.n_regs, 8); N = L.W * L.H;
-    buildTimeline();
-    const avail = $('#stage').parentElement.clientWidth - 26;
-    off.width = L.W; off.height = L.H;
-    scale = avail / L.W >= 1 ? Math.min(12, Math.floor(avail / L.W)) : avail / L.W;
-    cv.width = L.W; cv.height = L.H;
-    cv.style.width = `${cv.width * scale}px`; cv.style.height = `${cv.height * scale}px`;
-    cv.style.imageRendering = scale < 1 ? 'auto' : 'pixelated';
-    $('#stage').style.width = `${cv.width * scale + 2}px`;
-    img = octx.createImageData(L.W, L.H); ctx.imageSmoothingEnabled = false;
-    document.querySelectorAll('.pin').forEach((e) => e.remove());
-    const px = scale * model.pitch;
-    pins = px < 16 ? [] : L.colX.map((cx, c) => {
-      const el = document.createElement('div');
-      el.className = 'pin'; el.style.left = `${cx * scale + scale / 2 + 1}px`;
-      el.innerHTML = `<span class="nm">${esc(P.labels[c].startsWith('·') ? '' : P.labels[c])}</span><div class="vl">·</div><span class="bt"></span>`;
-      $('#stage').appendChild(el);
-      return el;
-    });
-    $('#stage').classList.toggle('tight', px < 34);
-    $('#stage').classList.toggle('none', px < 16);
+    off.width = roff.width = L.W; off.height = roff.height = L.H;
+    img = octx.createImageData(L.W, L.H); rimg = rctx.createImageData(L.W, L.H);
+    disp = null;
+    sizeStage();
 
     while (busy) await new Promise((r) => setTimeout(r, 5));
     if (my !== token) return;
@@ -344,34 +390,107 @@ try {
     const m = await Machine.create(engine, P, fire);
     if (my !== token) { m.destroy(); return; }
     mach = m;
+    buildTimeline();
     restartPlayback();
-    const v = Math.round(100 * Math.log(clamp(mach.total / 30, 200, FPS_MAX)) / Math.log(FPS_MAX));
-    $('#fps').value = v; fps = fpsOf(v); $('#fpsv').textContent = `${fps.toLocaleString()} frames/s`;
+    // default: slow enough to watch instructions land, but the whole run within ~2 min
+    setFps(clamp(Math.round(mach.total / 120), 2 * (mach.K + 1), 6000));
   }
   function restartPlayback() {
-    cur = 0; shown = -1; hover = null; acc = 0; lastCyc = -1; lastSrc = -1;
+    cur = 0; shown = -1; hover = null; acc = 0; lastCyc = -1; lastSrc = -1; meter.length = 0;
     playing = true; $('#play').textContent = 'pause';
   }
+  function setFps(f) { fps = f; $('#fps').value = sliderOf(f); paintRate(); }
 
-  // ── timeline ──
+  // ── measured speed ──
+  const meter = [];                         // [time, frame] of recent shown frames
+  let actual = 0;
+  function paintRate() {
+    const K1 = mach ? mach.K + 1 : model.k_cycle + 1;
+    const ips = (x) => x / K1 >= 10 ? Math.round(x / K1).toLocaleString() : (x / K1).toFixed(x / K1 >= 1 ? 1 : 2);
+    const slow = playing && actual < fps * 0.8 && fps > 30;
+    $('#rate').innerHTML = `set <b>${fps.toLocaleString()}</b> steps/s · ` +
+      `actual <b class="${slow ? 'slow' : ''}">${playing ? Math.round(actual).toLocaleString() : 0}</b> steps/s ` +
+      `= ${playing ? ips(actual) : 0} instr/s` + (slow ? ` <span class="slow">(GPU-bound)</span>` : '');
+  }
+  setInterval(() => {
+    const t = performance.now();
+    while (meter.length > 2 && t - meter[0][0] > 1500) meter.shift();
+    actual = meter.length > 1 ? Math.max(0, (meter.at(-1)[1] - meter[0][1]) / ((t - meter[0][0]) / 1000)) : 0;
+    paintRate();
+  }, 250);
+
+  // ── timelines ──
   const tlc = $('#tl'), tlx = tlc.getContext('2d'), tlBase = document.createElement('canvas');
+  const stc = $('#strip'), stx = stc.getContext('2d');
+  const WIN = 15;                              // instructions in the close-up strip
   function buildTimeline() {
-    const w = Math.round(tlc.clientWidth * devicePixelRatio), h = Math.round(20 * devicePixelRatio);
+    if (!P) return;
+    const r = DPR(), w = Math.round(tlc.clientWidth * r), h = Math.round(22 * r);
     tlc.width = tlBase.width = w; tlc.height = tlBase.height = h;
+    stc.width = Math.round(stc.clientWidth * r); stc.height = Math.round(46 * r);
     const b = tlBase.getContext('2d');
     b.fillStyle = '#f1efe9'; b.fillRect(0, 0, w, h);
     P.instrs.forEach((s, j) => {
       const x0 = Math.floor((j / NI) * w), x1 = Math.max(x0 + 1, Math.floor(((j + 1) / NI) * w));
-      b.fillStyle = s.op === 'SUBLEQ' ? '#cc239140' : '#dd7a0640';
-      b.fillRect(x0, h - 3 * devicePixelRatio, x1 - x0, 3 * devicePixelRatio);
+      b.fillStyle = s.op === 'SUBLEQ' ? '#cc239155' : '#dd7a0655';
+      b.fillRect(x0, h - 5 * r, x1 - x0, 5 * r);
     });
+    if (NI * 3 <= w) {                           // an injection tick per instruction while they fit
+      b.fillStyle = '#1d1c1a40';
+      for (let j = 0; j < NI; j++) b.fillRect(Math.floor((j / NI) * w), 0, Math.max(1, r * 0.75), h - 5 * r);
+    }
   }
   function drawTimeline(f) {
-    const w = tlc.width, h = tlc.height, x = (f / Math.max(1, mach.total - 1)) * w;
+    const r = DPR(), w = tlc.width, h = tlc.height, x = (f / Math.max(1, mach.total - 1)) * w;
     tlx.drawImage(tlBase, 0, 0);
-    tlx.fillStyle = '#2f5bea22'; tlx.fillRect(0, 0, x, h);
-    tlx.fillStyle = '#1d1c1a'; tlx.fillRect(Math.min(w - 2, x), 0, 2 * devicePixelRatio, h);
+    tlx.fillStyle = '#2f5bea22'; tlx.fillRect(0, 0, x, h - 5 * r);
+    // the close-up window on the overview
+    const K1 = mach.K + 1, c = Math.floor(f / K1), c0 = clamp(c - (WIN >> 1), 0, Math.max(0, NI - WIN));
+    tlx.strokeStyle = '#1d1c1a66'; tlx.lineWidth = r;
+    tlx.strokeRect((c0 / NI) * w + r / 2, r / 2, Math.max(3 * r, (Math.min(WIN, NI) / NI) * w) - r, h - r);
+    tlx.fillStyle = '#1d1c1a'; tlx.fillRect(Math.min(w - 2 * r, x), 0, 2 * r, h);
+    drawStrip(f, c0);
   }
+  function drawStrip(f, c0) {
+    const r = DPR(), w = stc.width, h = stc.height, K = mach.K, K1 = K + 1, n = Math.min(WIN, NI), cw = w / n;
+    stx.clearRect(0, 0, w, h);
+    stx.font = `${10 * r}px ui-monospace,monospace`; stx.textBaseline = 'top';
+    for (let i = 0; i < n; i++) {
+      const j = c0 + i, s = P.instrs[j], x = i * cw, col = s.op === 'SUBLEQ' ? CSS.rm : CSS.rp;
+      const done = f >= (j + 1) * K1 - 1, act = f >= j * K1 && !done;
+      stx.fillStyle = act ? col + '22' : done ? '#2f5bea10' : '#f7f6f2';
+      stx.fillRect(x, 14 * r, cw - r, h - 14 * r);
+      stx.fillStyle = col; stx.fillRect(x, h - 4 * r, cw - r, 4 * r);
+      // injection marker
+      stx.fillStyle = '#1d1c1a';
+      stx.beginPath(); stx.moveTo(x, 14 * r); stx.lineTo(x + 5 * r, 14 * r); stx.lineTo(x, 20 * r); stx.fill();
+      stx.fillRect(x, 14 * r, r, h - 14 * r);
+      // the K steps of this instruction
+      if (cw / K >= 2 * r) {
+        stx.fillStyle = '#1d1c1a30';
+        for (let k = 1; k <= K; k++) stx.fillRect(x + (k / K1) * cw, h - 9 * r, r, 3 * r);
+      }
+      stx.fillStyle = act ? '#1d1c1a' : '#a19e95';
+      const lab = cw > 70 * r ? `#${j} ${s.op}` : cw > 30 * r ? `#${j}` : '';
+      if (lab) stx.fillText(lab, x + 3 * r, 1 * r);
+      if (cw > 70 * r && act) { stx.fillStyle = '#64625c'; stx.fillText(s.text.slice(s.op.length + 1).slice(0, Math.floor(cw / (6.2 * r)) - 1), x + 4 * r, 23 * r); }
+    }
+    const px = ((f - c0 * K1) / K1) * cw;
+    if (px >= 0 && px <= w) { stx.fillStyle = '#2f5bea'; stx.fillRect(px - r, 12 * r, 2 * r, h - 12 * r); }
+  }
+  function tlFrame(e) {
+    const rc = tlc.getBoundingClientRect();
+    return clamp(Math.floor(((e.clientX - rc.left) / rc.width) * mach.total), 0, mach.total - 1);
+  }
+  function stripFrame(e) {
+    const rc = stc.getBoundingClientRect(), K1 = mach.K + 1, n = Math.min(WIN, NI);
+    const c = Math.floor(Math.max(0, shown) / K1), c0 = clamp(c - (WIN >> 1), 0, Math.max(0, NI - WIN));
+    return clamp(Math.round(c0 * K1 + ((e.clientX - rc.left) / rc.width) * n * K1), 0, mach.total - 1);
+  }
+  tlc.addEventListener('mousemove', (e) => { if (mach) hover = tlFrame(e); });
+  tlc.addEventListener('mouseleave', () => { hover = null; });
+  tlc.addEventListener('click', (e) => { if (mach) { cur = tlFrame(e); hover = null; pause(); } });
+  stc.addEventListener('click', (e) => { if (mach) { cur = stripFrame(e); pause(); } });
 
   // ── displays ──
   let screens = [];
@@ -381,9 +500,9 @@ try {
       const wrap = document.createElement('div'); wrap.className = 'scr';
       const c = document.createElement('canvas'), cap = document.createElement('div');
       cap.className = 'cap';
-      if (S.kind === 'bars') { c.width = 300; c.height = 120; cap.textContent = `${S.name}[] as bars`; }
+      if (S.kind === 'bars') { c.width = 300; c.height = 110; cap.textContent = `${S.name}[] as bars`; }
       else {
-        const pxs = clamp(Math.floor(260 / Math.max(S.w, S.h)), 6, 24);
+        const pxs = clamp(Math.floor(240 / Math.max(S.w, S.h)), 6, 24);
         c.width = S.w * pxs; c.height = S.h * pxs; c.dataset.px = pxs;
         if (S.kind === 'grid') c.className = 'board';
         cap.textContent = S.kind === 'spacetime' ? `${S.w} cells, one row per frame()` : `${S.w}×${S.h} board`;
@@ -401,7 +520,6 @@ try {
   function drawDisplays(f, regs) {
     const cyc = Math.min(NI - 1, Math.floor(f / (mach.K + 1)));
     const within = f - cyc * (mach.K + 1);
-    // what the memory SHOULD hold right now: before the current instruction lands, the previous state
     const want = P.trace[within === mach.K ? cyc + 1 : cyc];
     const check = within === mach.K || within === 0;     // mid-instruction the dst is in flux
     const ins = P.instrs[cyc];
@@ -474,6 +592,7 @@ try {
         const r = (want - before) / Math.max(1e-3, (performance.now() - t0) / 1000);
         rate = clamp(0.7 * rate + 0.3 * r, 20, 1e6);
       }
+      if (playing && hover === null && want > shown) meter.push([performance.now(), want]);
       shown = want;
       draw(want);
       report();
@@ -494,30 +613,74 @@ try {
         (good === mach.decRead ? '<span class="okc">all exact so far</span>'
                                : `<span class="badc">${mach.decRead - good} wrong, first at #${firstBad}</span>`);
     $('#status').innerHTML = head +
-      ` · ${Math.round(rate).toLocaleString()} NCA steps/s on ${esc(gpuName)}` +
+      `<br>GPU can do ~${Math.round(rate).toLocaleString()} NCA steps/s (${esc(gpuName)})` +
       `<br>${esc(model.id)} (${esc(model.run)}) · ${model.channels} channels · hidden ${model.hidden.join('×')} · ` +
       `${model.kernel}×${model.kernel} kernel · fire ${fire === 1 ? '1.0 (deterministic)' : model.fire_rate + ' (random)'}`;
   }
 
+  // the rectangle [x0, y0, x1, y1] (cells, inclusive) a column's stamp covers
+  function rectOf(c) {
+    const m = L.margin;
+    return [L.colX[c] - m, L.rowY[0] - m, L.colX[c] + m, L.rowY[L.rowY.length - 1] + m];
+  }
+
   let lastCyc = -1, lastSrc = -1;
   function draw(f) {
-    const d = img.data;
+    if (!disp) return;
+    // memory: channel 0, its continuous value in viridis, one block per cell
+    const d = img.data, rd = rimg.data;
     for (let i = 0; i < N; i++) {
-      const g = clamp((disp[i] + 1) / 2, 0, 1);
+      const q = clamp(Math.round((disp[i] * 0.5 + 0.5) * 255), 0, 255) * 3;
+      d[i * 4] = VIR[q]; d[i * 4 + 1] = VIR[q + 1]; d[i * 4 + 2] = VIR[q + 2]; d[i * 4 + 3] = 255;
+      // the injected channels 1..3 as they are in the state right now
       const a = clamp(disp[N + i], 0, 1), b = clamp(disp[2 * N + i], 0, 1);
       const rr = disp[3 * N + i], rp = clamp(rr, 0, 1), rm = clamp(-rr, 0, 1);
-      const w = Math.max(a, b, rp, rm) * 0.5, iw = 1 - w;
-      for (let k = 0; k < 3; k++) {
-        const t = clamp(a * CA[k] + b * CB[k] + rp * CRP[k] + rm * CRM[k], 0, 1);
-        d[i * 4 + k] = clamp(g * iw + t * w, 0, 1) * 255;
-      }
-      d[i * 4 + 3] = 255;
+      const s = a + b + rp + rm, al = Math.max(a, b, rp, rm);
+      for (let k = 0; k < 3; k++) rd[i * 4 + k] = s ? (a * CA[k] + b * CB[k] + rp * CRP[k] + rm * CRM[k]) / s * 255 : 0;
+      rd[i * 4 + 3] = al * 0.22 * 255;
     }
-    octx.putImageData(img, 0, 0);
-    ctx.drawImage(off, 0, 0);
+    octx.putImageData(img, 0, 0); rctx.putImageData(rimg, 0, 0);
+    const r = DPR(), sc = scale * r;
+    ctx.imageSmoothingEnabled = false;
+    const gw = L.W * sc, gh = L.H * sc;
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(off, 0, 0, gw, gh);
+    ctx.drawImage(roff, 0, 0, gw, gh);
 
     const K = mach.K, cyc = Math.min(NI - 1, Math.floor(f / (K + 1))), within = f - cyc * (K + 1), ins = P.instrs[cyc];
     const done = f >= mach.total - 1, atStart = f === 0, live = !atStart && !done;
+    // this instruction's injected rectangles: outline + labelled arrow under each column,
+    // and a flash that fades over the first steps after the injection
+    if (!done) {
+      const flash = Math.max(0, 1 - within / 6);
+      const roles = [[ins.a, CSS.a, 'A'], [ins.b, CSS.b, 'B'], [ins.dst, ins.op === 'SUBLEQ' ? CSS.rm : CSS.rp, 'dst']];
+      const seen = new Map();
+      ctx.font = `700 ${11 * r}px ui-monospace,monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      const narrow = sc * model.pitch < 32 * r;
+      for (const [ri, [c, col, name]] of roles.entries()) {
+        const k = seen.get(c) || 0; seen.set(c, k + 1);
+        const row = narrow ? ri : k;
+        const [x0, y0, x1, y1] = rectOf(c);
+        const X0 = x0 * sc, Y0 = y0 * sc, Wd = (x1 - x0 + 1) * sc, Ht = (y1 - y0 + 1) * sc;
+        if (flash > 0 && k === 0) { ctx.globalAlpha = 0.55 * flash; ctx.fillStyle = col; ctx.fillRect(X0, Y0, Wd, Ht); }
+        ctx.globalAlpha = 1;
+        const lw = (2 + 2 * flash) * r, g = (2 + k * 3.5) * r;
+        ctx.strokeStyle = col; ctx.lineWidth = lw;
+        ctx.strokeRect(X0 - g - lw / 2, Y0 - g - lw / 2, Wd + 2 * g + lw, Ht + 2 * g + lw);
+        // arrow + label below the column, stacked when roles share a column
+        const cx = X0 + Wd / 2, ay = gh + (3 + row * 15) * r;
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.moveTo(cx, ay); ctx.lineTo(cx - 5 * r, ay + 6 * r); ctx.lineTo(cx + 5 * r, ay + 6 * r); ctx.fill();
+        ctx.fillText(name, cx, ay + 6 * r);
+      }
+      if (flash > 0) {
+        ctx.globalAlpha = flash; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left';
+        ctx.font = `700 ${12 * r}px ui-monospace,monospace`;
+        ctx.fillText(`▼ inject #${cyc}`, 6 * r, 5 * r);
+        ctx.globalAlpha = 1;
+      }
+    }
+
     const regs = L.decode(disp.subarray(0, N));
     pins.forEach((el, c) => {
       const v = regs[c];
@@ -527,13 +690,15 @@ try {
       el.querySelector('.vl').textContent = v === null ? '?' : signed8(v);
       el.querySelector('.bt').textContent = v === null ? '?' : v.toString(2).padStart(8, '0');
     });
-    $('#hint').textContent = atStart ? 'inputs painted into memory' : done ? 'finished — result in memory'
-      : within === 0 ? `instruction ${cyc} stamped` : `settling ${within}/${K}`;
-    $('#now').innerHTML = atStart ? '' :
+    const ph = $('#phase');
+    ph.className = live && within === 0 ? 'inj' : '';
+    ph.textContent = atStart ? '· inputs painted in, instruction 0 injected' : done ? '· finished, result in memory'
+      : within === 0 ? `▼ instruction ${cyc} injected` : `· NCA step ${within}/${K} of instruction ${cyc}`;
+    $('#now').innerHTML =
       `<span class="k">#${cyc}</span><span style="color:var(--${ins.op === 'SUBLEQ' ? 'rm' : 'rp'});font-weight:700">` +
       `${esc(ins.text)}</span><span class="nt">${esc(ins.note || '')}</span>` +
       (P.kind === 'c' && P.source[ins.src] ? `<span class="k">C:</span><span>${esc(P.source[ins.src].trim())}</span>` : '');
-    $('#pos').textContent = `instruction ${(cyc + 1).toLocaleString()}/${NI.toLocaleString()} · frame ${f.toLocaleString()}/${(mach.total - 1).toLocaleString()}`;
+    $('#pos').textContent = `instruction ${(cyc + 1).toLocaleString()}/${NI.toLocaleString()} · step ${within}/${K} · frame ${f.toLocaleString()}/${(mach.total - 1).toLocaleString()}`;
     $('#scrub').max = mach.total - 1; $('#scrub').value = f;
 
     if (cyc !== lastCyc) {
@@ -559,7 +724,7 @@ try {
   }
 
   // ── playback ──
-  const pause = () => { playing = false; $('#play').textContent = 'play'; };
+  const pause = () => { playing = false; $('#play').textContent = 'play'; paintRate(); };
   function loop(t) {
     const dt = Math.min(0.1, (t - prev) / 1000); prev = t;
     if (playing && hover === null && mach) {
@@ -571,36 +736,45 @@ try {
     tick();
     requestAnimationFrame(loop);
   }
-  $('#play').onclick = () => {
+  const togglePlay = () => {
     if (!mach) return;
     if (!playing && cur >= mach.total - 1) cur = 0;
     playing = !playing; $('#play').textContent = playing ? 'pause' : 'play';
+    meter.length = 0; acc = 0;
   };
-  $('#fps').oninput = (e) => { fps = fpsOf(+e.target.value); $('#fpsv').textContent = `${fps.toLocaleString()} frames/s`; };
-  $('#fpsv').textContent = `${fps.toLocaleString()} frames/s`;
+  const K1 = () => mach.K + 1;
+  const go = (f) => { if (!mach) return; pause(); hover = null; cur = clamp(f, 0, mach.total - 1); };
+  const base = () => Math.max(0, shown);
+  const stepBy = (n) => go(base() + n);
+  const nextInj = () => go((Math.floor(base() / K1()) + 1) * K1());
+  const prevInj = () => { const c = Math.floor(base() / K1()); go((base() % K1() ? c : c - 1) * K1()); };
+  $('#play').onclick = togglePlay;
+  $('#ns').onclick = () => stepBy(1);
+  $('#ps').onclick = () => stepBy(-1);
+  $('#ni').onclick = nextInj;
+  $('#pi').onclick = prevInj;
+  document.addEventListener('keydown', (e) => {
+    if (e.target === ta || !mach) return;
+    if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); e.shiftKey ? nextInj() : stepBy(1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); e.shiftKey ? prevInj() : stepBy(-1); }
+  });
+  $('#fps').oninput = (e) => { fps = fpsOf(+e.target.value); meter.length = 0; paintRate(); };
   $('#scrub').oninput = (e) => { cur = +e.target.value; pause(); };
   $('#rerun').onclick = () => { if (!mach) return; mach.reset((Math.random() * 1e9) | 0); restartPlayback(); };
-  const tl = $('#tl');
-  tl.addEventListener('mousemove', (e) => {
-    if (!mach) return;
-    const r = tl.getBoundingClientRect();
-    hover = clamp(Math.floor(((e.clientX - r.left) / r.width) * mach.total), 0, mach.total - 1);
-  });
-  tl.addEventListener('mouseleave', () => { hover = null; });
-  tl.addEventListener('click', () => { if (hover !== null) { cur = hover; pause(); } });
 
   paintBars();
   choose(PRE[0]);
   requestAnimationFrame(loop);
 } catch (err) {
-  document.querySelector('.page').insertAdjacentHTML('beforeend',
+  document.querySelector('.page').insertAdjacentHTML('afterbegin',
     `<div id="err">${esc(err.message)}<br><span style="color:var(--dim)">` +
-    `This runs the real network, so it needs WebGPU — Chrome 113+, Edge or Safari 18+.</span></div>`);
+    `This runs the real network, so it needs WebGPU: Chrome 113+, Edge or Safari 18+.</span></div>`);
   document.querySelector('#status').textContent = 'failed';
   const d = document.querySelector('#desc');
   d.style.color = 'var(--bad)';
   d.textContent = `Could not start: ${err.message}. ` + (window.isSecureContext ? '' :
-    'WebGPU only works on https:// or localhost — this page was opened over plain http.');
+    'WebGPU only works on https:// or localhost; this page was opened over plain http.');
   throw err;
 }
 </script>
