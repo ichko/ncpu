@@ -597,6 +597,10 @@ try {
     `<div id="err">${esc(err.message)}<br><span style="color:var(--dim)">` +
     `This runs the real network, so it needs WebGPU — Chrome 113+, Edge or Safari 18+.</span></div>`);
   document.querySelector('#status').textContent = 'failed';
+  const d = document.querySelector('#desc');
+  d.style.color = 'var(--bad)';
+  d.textContent = `Could not start: ${err.message}. ` + (window.isSecureContext ? '' :
+    'WebGPU only works on https:// or localhost — this page was opened over plain http.');
   throw err;
 }
 </script>
