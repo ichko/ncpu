@@ -59,7 +59,8 @@ ap.add_argument("--margin", type=int, default=None,
                 help="instruction rectangle margin around the bit squares (default radius+1; 0 for 1 px bits with no spacing)")
 # model (defaults = the v8 ALU that reached 99.5% exact on one instruction)
 ap.add_argument("--channels", type=int, default=16)
-ap.add_argument("--hidden", type=int, default=256)
+ap.add_argument("--hidden", type=lambda v: [int(h) for h in v.split(",")] if "," in v else int(v), default=256,
+                help="hidden units of the rule; '128,128' = two hidden layers")
 ap.add_argument("--kernel", type=int, default=7)
 ap.add_argument("--fire-rate", type=float, default=0.5)
 ap.add_argument("--init-from", default=None, help="warm start, e.g. the v8 ALU checkpoint")

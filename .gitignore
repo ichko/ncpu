@@ -39,4 +39,5 @@ poster/
 
 # stamp demo: rebuilt by scripts/export_stamp_web.py + build_stamp_artifact.py
 demo/data/stamp_v12.json
+demo/data/machine.json
 demo/stamp_standalone.html
